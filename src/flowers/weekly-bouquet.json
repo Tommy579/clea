@@ -1,44 +1,140 @@
 {
-  "generatedAt": "2026-12-01T17:00:00Z",
-  "species": "Pivoine",
-  "message": "Un petit bouquet de pivoines pour adoucir ta semaine, sans attendre une occasion spéciale 🥰",
+  "generatedAt": "2026-12-01T16:53:26.991Z",
+  "species": "Renoncule",
+  "message": "Juste quelques pétales lumineux pour illuminer ton week-end et penser fort à toi 🥰",
   "flowerSpec": {
-    "petalCount": 10,
-    "layers": 2,
+    "petalCount": 16,
+    "layers": 3,
     "petalLength": 0.28,
-    "petalWidth": 0.088,
-    "flareAngle": 0.98,
-    "recurve": 0.22,
+    "petalWidth": 0.08,
+    "flareAngle": 0.72,
+    "recurve": 0.18,
     "cupDepth": 0.032,
-    "tipPointiness": 0.58,
+    "tipPointiness": 0.52,
     "centerType": "stamens",
-    "stamenCount": 8,
-    "diskRadius": 0.06,
+    "stamenCount": 10,
+    "diskRadius": 0.045,
     "hasSpeckles": false,
     "palettes": {
       "primary": {
-        "shadow": [218, 114, 128],
-        "mid": [255, 178, 184],
-        "bright": [255, 236, 234],
-        "throat": [252, 206, 132],
-        "spot": [232, 92, 112]
+        "shadow": [
+          160,
+          130,
+          115
+        ],
+        "mid": [
+          235,
+          190,
+          150
+        ],
+        "bright": [
+          255,
+          235,
+          200
+        ],
+        "throat": [
+          180,
+          135,
+          120
+        ],
+        "spot": [
+          255,
+          210,
+          140
+        ]
       },
       "secondary": {
-        "shadow": [222, 164, 138],
-        "mid": [255, 224, 198],
-        "bright": [255, 248, 238],
-        "throat": [252, 206, 132],
-        "spot": [235, 152, 118]
+        "shadow": [
+          165,
+          125,
+          115
+        ],
+        "mid": [
+          240,
+          185,
+          150
+        ],
+        "bright": [
+          255,
+          230,
+          200
+        ],
+        "throat": [
+          195,
+          130,
+          120
+        ],
+        "spot": [
+          255,
+          215,
+          175
+        ]
       }
     }
   },
   "bouquetLayout": [
-    { "az": 1.57, "tilt": 0.26, "height": 0.7, "scale": 1.18, "variant": "primary", "roll": 0.3, "faceUser": 1.0 },
-    { "az": 1.0, "tilt": 0.54, "height": 0.92, "scale": 1.12, "variant": "secondary", "roll": 1.1, "faceUser": 0.8 },
-    { "az": 2.16, "tilt": 0.52, "height": 0.88, "scale": 1.12, "variant": "secondary", "roll": 2.0, "faceUser": 0.8 },
-    { "az": 0.44, "tilt": 0.7, "height": 0.54, "scale": 1.06, "variant": "primary", "roll": 0.8, "faceUser": 0.7 },
-    { "az": 2.72, "tilt": 0.68, "height": 0.52, "scale": 1.06, "variant": "primary", "roll": 1.8, "faceUser": 0.7 },
-    { "az": 4.18, "tilt": 0.5, "height": 0.82, "scale": 1.08, "variant": "secondary", "roll": 2.5, "faceUser": 0.15 },
-    { "az": 5.3, "tilt": 0.5, "height": 0.8, "scale": 1.08, "variant": "primary", "roll": 0.5, "faceUser": 0.15 }
+    {
+      "az": 1.57,
+      "tilt": 0.26,
+      "height": 0.7,
+      "scale": 1.18,
+      "variant": "primary",
+      "roll": 0.3,
+      "faceUser": 1
+    },
+    {
+      "az": 1,
+      "tilt": 0.54,
+      "height": 0.92,
+      "scale": 1.12,
+      "variant": "secondary",
+      "roll": 1.1,
+      "faceUser": 0.8
+    },
+    {
+      "az": 2.16,
+      "tilt": 0.52,
+      "height": 0.88,
+      "scale": 1.12,
+      "variant": "secondary",
+      "roll": 2,
+      "faceUser": 0.8
+    },
+    {
+      "az": 0.44,
+      "tilt": 0.7,
+      "height": 0.54,
+      "scale": 1.06,
+      "variant": "primary",
+      "roll": 0.8,
+      "faceUser": 0.7
+    },
+    {
+      "az": 2.72,
+      "tilt": 0.68,
+      "height": 0.52,
+      "scale": 1.06,
+      "variant": "primary",
+      "roll": 1.8,
+      "faceUser": 0.7
+    },
+    {
+      "az": 4.18,
+      "tilt": 0.5,
+      "height": 0.82,
+      "scale": 1.08,
+      "variant": "secondary",
+      "roll": 2.5,
+      "faceUser": 0.15
+    },
+    {
+      "az": 5.3,
+      "tilt": 0.5,
+      "height": 0.8,
+      "scale": 1.08,
+      "variant": "primary",
+      "roll": 0.5,
+      "faceUser": 0.15
+    }
   ]
 }
