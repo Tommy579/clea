@@ -1,140 +1,44 @@
 {
-  "generatedAt": "2026-12-01T16:53:26.991Z",
-  "species": "Renoncule",
-  "message": "Juste quelques pétales lumineux pour illuminer ton week-end et penser fort à toi 🥰",
+  "generatedAt": "2026-12-01T17:00:00Z",
+  "species": "Lys",
+  "message": "À défaut de ne pas pouvoir vraiment t'offrir de fleurs, voici un petit bouquet pour toi ❤️",
   "flowerSpec": {
-    "petalCount": 16,
-    "layers": 3,
-    "petalLength": 0.28,
-    "petalWidth": 0.08,
-    "flareAngle": 0.72,
-    "recurve": 0.18,
-    "cupDepth": 0.032,
-    "tipPointiness": 0.52,
+    "petalCount": 6,
+    "layers": 1,
+    "petalLength": 0.34,
+    "petalWidth": 0.082,
+    "flareAngle": 1.2,
+    "recurve": 0.52,
+    "cupDepth": 0.022,
+    "tipPointiness": 0.72,
     "centerType": "stamens",
-    "stamenCount": 10,
-    "diskRadius": 0.045,
-    "hasSpeckles": false,
+    "stamenCount": 6,
+    "diskRadius": 0.06,
+    "hasSpeckles": true,
     "palettes": {
       "primary": {
-        "shadow": [
-          160,
-          130,
-          115
-        ],
-        "mid": [
-          235,
-          190,
-          150
-        ],
-        "bright": [
-          255,
-          235,
-          200
-        ],
-        "throat": [
-          180,
-          135,
-          120
-        ],
-        "spot": [
-          255,
-          210,
-          140
-        ]
+        "shadow": [226, 128, 128],
+        "mid": [255, 192, 178],
+        "bright": [255, 244, 234],
+        "throat": [252, 206, 120],
+        "spot": [242, 86, 102]
       },
       "secondary": {
-        "shadow": [
-          165,
-          125,
-          115
-        ],
-        "mid": [
-          240,
-          185,
-          150
-        ],
-        "bright": [
-          255,
-          230,
-          200
-        ],
-        "throat": [
-          195,
-          130,
-          120
-        ],
-        "spot": [
-          255,
-          215,
-          175
-        ]
+        "shadow": [218, 182, 152],
+        "mid": [255, 240, 216],
+        "bright": [255, 253, 244],
+        "throat": [252, 206, 120],
+        "spot": [232, 168, 118]
       }
     }
   },
   "bouquetLayout": [
-    {
-      "az": 1.57,
-      "tilt": 0.26,
-      "height": 0.7,
-      "scale": 1.18,
-      "variant": "primary",
-      "roll": 0.3,
-      "faceUser": 1
-    },
-    {
-      "az": 1,
-      "tilt": 0.54,
-      "height": 0.92,
-      "scale": 1.12,
-      "variant": "secondary",
-      "roll": 1.1,
-      "faceUser": 0.8
-    },
-    {
-      "az": 2.16,
-      "tilt": 0.52,
-      "height": 0.88,
-      "scale": 1.12,
-      "variant": "secondary",
-      "roll": 2,
-      "faceUser": 0.8
-    },
-    {
-      "az": 0.44,
-      "tilt": 0.7,
-      "height": 0.54,
-      "scale": 1.06,
-      "variant": "primary",
-      "roll": 0.8,
-      "faceUser": 0.7
-    },
-    {
-      "az": 2.72,
-      "tilt": 0.68,
-      "height": 0.52,
-      "scale": 1.06,
-      "variant": "primary",
-      "roll": 1.8,
-      "faceUser": 0.7
-    },
-    {
-      "az": 4.18,
-      "tilt": 0.5,
-      "height": 0.82,
-      "scale": 1.08,
-      "variant": "secondary",
-      "roll": 2.5,
-      "faceUser": 0.15
-    },
-    {
-      "az": 5.3,
-      "tilt": 0.5,
-      "height": 0.8,
-      "scale": 1.08,
-      "variant": "primary",
-      "roll": 0.5,
-      "faceUser": 0.15
-    }
+    { "az": 1.57, "tilt": 0.28, "height": 0.68, "scale": 1.18, "variant": "primary", "roll": 0.35, "faceUser": 1.0 },
+    { "az": 1.02, "tilt": 0.56, "height": 0.94, "scale": 1.12, "variant": "secondary", "roll": 1.05, "faceUser": 0.8 },
+    { "az": 2.14, "tilt": 0.54, "height": 0.9, "scale": 1.12, "variant": "secondary", "roll": 2.15, "faceUser": 0.8 },
+    { "az": 0.42, "tilt": 0.72, "height": 0.52, "scale": 1.06, "variant": "primary", "roll": 0.75, "faceUser": 0.7 },
+    { "az": 2.74, "tilt": 0.7, "height": 0.5, "scale": 1.06, "variant": "primary", "roll": 1.85, "faceUser": 0.7 },
+    { "az": 4.15, "tilt": 0.52, "height": 0.82, "scale": 1.08, "variant": "secondary", "roll": 2.6, "faceUser": 0.15 },
+    { "az": 5.28, "tilt": 0.52, "height": 0.8, "scale": 1.08, "variant": "primary", "roll": 0.55, "faceUser": 0.15 }
   ]
 }
