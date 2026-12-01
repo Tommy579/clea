@@ -1,5 +1,5 @@
 const picModules = import.meta.glob(
-  "../pics/*.{jpg,jpeg,png,webp,avif,JPG,JPEG,PNG,WEBP}",
+  "../../pics/*.{jpg,jpeg,png,webp,avif,JPG,JPEG,PNG,WEBP}",
   { eager: true, import: "default" }
 );
 
