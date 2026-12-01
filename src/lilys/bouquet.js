@@ -272,9 +272,13 @@ export class AsciiBouquetRenderer {
     this.colorBuf[idx] = baseColorFn(lum);
   }
 
-  renderFrame(elapsedSeconds) {
+  renderFrame(elapsedSeconds, extraAngleY = 0, extraTiltX = 0, autoAngleOverride = null) {
     this.clear();
     if (this.cols <= 0 || this.rows <= 0) return;
+
+    const tiltX = clamp(this.camTiltX + extraTiltX, -0.35, 0.55);
+    this.cosCamX = Math.cos(tiltX);
+    this.sinCamX = Math.sin(tiltX);
 
     const charAspect = 0.52;
     const fitHeight = this.rows / (1.06 * charAspect);
@@ -284,12 +288,16 @@ export class AsciiBouquetRenderer {
     const centerY = this.rows * 0.52;
 
     const baseSpeed = 0.46;
-    let angleY = 0;
-    if (elapsedSeconds > DEPLOY_DURATION) {
+    let autoAngleY = 0;
+    if (autoAngleOverride !== null) {
+      autoAngleY = autoAngleOverride;
+    } else if (elapsedSeconds > DEPLOY_DURATION) {
       const rotT = elapsedSeconds - DEPLOY_DURATION;
       const tau = 1.4;
-      angleY = baseSpeed * (rotT - tau * (1 - Math.exp(-rotT / tau)));
+      autoAngleY = baseSpeed * (rotT - tau * (1 - Math.exp(-rotT / tau)));
     }
+
+    const angleY = autoAngleY + extraAngleY;
 
     const rotSin = Math.sin(angleY);
     const rotCos = Math.cos(angleY);

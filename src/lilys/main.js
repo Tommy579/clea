@@ -164,14 +164,77 @@ setupGrid();
 window.addEventListener("resize", setupGrid, { passive: true });
 
 let startTime = null;
+let lastFrameTime = null;
+let autoAngleY = 0;
+let userAngleY = 0;
+let userTiltX = 0;
+let velY = 0;
+let isDragging = false;
+let activePointerId = null;
+let lastPointerX = 0;
+let lastPointerY = 0;
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (activePointerId !== null) return;
+  activePointerId = e.pointerId;
+  isDragging = true;
+  velY = 0;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!isDragging || e.pointerId !== activePointerId) return;
+  const dx = e.clientX - lastPointerX;
+  const dy = e.clientY - lastPointerY;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+
+  const sensitivity = 0.0085;
+  const deltaY = dx * sensitivity;
+  userAngleY += deltaY;
+  userTiltX = Math.max(-0.35, Math.min(0.45, userTiltX + dy * 0.004));
+  velY = deltaY * 45;
+});
+
+function endDrag(e) {
+  if (e.pointerId !== activePointerId) return;
+  isDragging = false;
+  activePointerId = null;
+}
+
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
 
 function loop(now) {
   if (startTime === null) {
     startTime = now;
+    lastFrameTime = now;
   }
 
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
   const elapsedSeconds = (now - startTime) / 1000;
-  renderer.renderFrame(elapsedSeconds);
+
+  if (!isDragging) {
+    // Inertia decay after releasing finger/mouse
+    if (Math.abs(velY) > 0.0005) {
+      userAngleY += velY * dt;
+      velY *= Math.exp(-dt * 4.5);
+    } else {
+      velY = 0;
+    }
+
+    // Smooth auto-rotation after 15s deployment
+    if (elapsedSeconds > DEPLOY_DURATION) {
+      const rotT = elapsedSeconds - DEPLOY_DURATION;
+      const speed = 0.46 * (1 - Math.exp(-rotT / 1.4));
+      autoAngleY += speed * dt;
+    }
+  }
+
+  renderer.renderFrame(elapsedSeconds, userAngleY, userTiltX, autoAngleY);
 
   ctx.font = `600 ${fontSize}px ${FONT_FAMILY}`;
   ctx.textBaseline = "top";
