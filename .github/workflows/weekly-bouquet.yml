@@ -1,0 +1,37 @@
+name: Weekly ASCII Bouquet
+
+on:
+  schedule:
+    - cron: "0 6 * * 6" # Every Saturday at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Generate new weekly bouquet with Gemini
+        run: node scripts/generate-weekly-bouquet.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Commit and push weekly bouquet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/flowers/weekly-bouquet.json src/flowers/history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: weekly bouquet ($(date +%Y-%m-%d))"
+            git push
+          fi
+
+  deploy:
+    needs: generate
+    uses: ./.github/workflows/deploy.yml
