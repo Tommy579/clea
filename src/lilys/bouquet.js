@@ -24,9 +24,20 @@ function easeOutBack(t, s = 1.35) {
 function mixRgb(c1, c2, t) {
   const u = clamp(t, 0, 1);
   // Quantize to 4-step increments per channel for fast CSS color cache hits
-  const r = (Math.round((c1[0] + (c2[0] - c1[0]) * u) * 0.25) * 4) & 255;
-  const g = (Math.round((c1[1] + (c2[1] - c1[1]) * u) * 0.25) * 4) & 255;
-  const b = (Math.round((c1[2] + (c2[2] - c1[2]) * u) * 0.25) * 4) & 255;
+  const r = Math.min(255, Math.round((c1[0] + (c2[0] - c1[0]) * u) * 0.25) * 4);
+  const g = Math.min(255, Math.round((c1[1] + (c2[1] - c1[1]) * u) * 0.25) * 4);
+  const b = Math.min(255, Math.round((c1[2] + (c2[2] - c1[2]) * u) * 0.25) * 4);
+  return (r << 16) | (g << 8) | b;
+}
+
+function mixPackedRgb(packed, c2, t) {
+  const u = clamp(t, 0, 1);
+  const r1 = (packed >> 16) & 255;
+  const g1 = (packed >> 8) & 255;
+  const b1 = packed & 255;
+  const r = Math.min(255, Math.round((r1 + (c2[0] - r1) * u) * 0.25) * 4);
+  const g = Math.min(255, Math.round((g1 + (c2[1] - g1) * u) * 0.25) * 4);
+  const b = Math.min(255, Math.round((b1 + (c2[2] - b1) * u) * 0.25) * 4);
   return (r << 16) | (g << 8) | b;
 }
 
@@ -53,16 +64,16 @@ const LEAF_MID = [90, 172, 92];
 const LEAF_LIGHT = [184, 236, 152];
 
 // Warm creamy ivory lilies
-const CREAM_SHADOW = [182, 142, 114];
-const CREAM_MID = [255, 236, 208];
-const CREAM_BRIGHT = [255, 252, 240];
-const THROAT_WARM = [250, 198, 108];
+const CREAM_SHADOW = [218, 182, 152];
+const CREAM_MID = [255, 240, 216];
+const CREAM_BRIGHT = [255, 253, 244];
+const THROAT_WARM = [252, 206, 120];
 
 // Warm peach-coral / blush stargazer lilies
-const CORAL_SHADOW = [190, 96, 98];
-const CORAL_MID = [255, 184, 170];
-const CORAL_BRIGHT = [255, 242, 230];
-const CORAL_SPOT = [230, 68, 86];
+const CORAL_SHADOW = [226, 128, 128];
+const CORAL_MID = [255, 192, 178];
+const CORAL_BRIGHT = [255, 244, 234];
+const CORAL_SPOT = [242, 86, 102];
 
 const ANTHER_DARK = [235, 130, 24];
 const ANTHER_BRIGHT = [255, 232, 112];
@@ -118,8 +129,10 @@ function createBouquetData() {
     { az: 5.28, tilt: 0.52, height: 0.8, scale: 1.08, start: 9.55, variant: "coral", roll: 0.55, faceUser: 0.15 },
   ];
 
-  // Very short stems: start just below the flower heads
-  const originY = 0.24;
+  // Extended stems down to -0.78: cropped off-screen on wide desktop,
+  // automatically revealed on tall portrait/mobile screens so the bouquet never looks truncated
+  const originY = -0.78;
+  const waistY = -0.28;
 
   return specs.map((s, idx) => {
     const sinT = Math.sin(s.tilt);
@@ -132,15 +145,15 @@ function createBouquetData() {
     const tipZ = dirZ * (0.28 + s.tilt * 0.48);
     const tipY = s.height;
 
-    const baseX = dirX * 0.08;
-    const baseZ = dirZ * 0.08;
+    const waistX = dirX * 0.04;
+    const waistZ = dirZ * 0.04;
 
-    const p0 = [baseX, originY, baseZ];
-    const p1 = [baseX * 1.3, lerp(originY, tipY, 0.35), baseZ * 1.3];
+    const p0 = [-dirX * 0.1, originY, -dirZ * 0.1];
+    const p1 = [waistX, waistY, waistZ];
     const p2 = [
-      lerp(baseX, tipX, 0.62),
-      lerp(originY, tipY, 0.75),
-      lerp(baseZ, tipZ, 0.62),
+      lerp(waistX, tipX, 0.55),
+      lerp(waistY, tipY, 0.68),
+      lerp(waistZ, tipZ, 0.55),
     ];
     const p3 = [tipX, tipY, tipZ];
 
@@ -150,10 +163,10 @@ function createBouquetData() {
       dirZ * 1.05 + s.faceUser * 0.92
     );
 
-    // 1-2 short accent leaves right under each flower head
+    // Accent leaves along the upper-mid stem
     const leaves = [];
     for (let l = 0; l < 2; l++) {
-      const stemT = 0.58 + l * 0.2;
+      const stemT = 0.68 + l * 0.14;
       const leafAz = s.az + (l === 0 ? -1.2 : 1.2);
       leaves.push({
         stemT,
@@ -161,7 +174,7 @@ function createBouquetData() {
         length: (0.26 + (idx % 2) * 0.04) * s.scale,
         width: 0.048 * s.scale,
         arch: 0.45 + l * 0.12,
-        startOffset: 0.4 + l * 0.3,
+        startOffset: 0.5 + l * 0.3,
       });
     }
 
@@ -248,12 +261,12 @@ export class AsciiBouquetRenderer {
     this.zBuf[idx] = cz;
 
     const ndotl = Math.abs(cnx * this.lightDir[0] + cny * this.lightDir[1] + cnz * this.lightDir[2]);
-    const rim = Math.pow(1 - Math.abs(cnz), 2) * 0.24;
-    const lum = clamp((0.42 + ndotl * 0.66 + rim) * shadeMul, 0.28, 1.0);
+    const rim = Math.pow(1 - Math.abs(cnz), 2) * 0.18;
+    const lum = clamp((0.56 + ndotl * 0.48 + rim) * shadeMul, 0.44, 1.0);
 
     const charIdx = charOverride !== null
       ? charOverride
-      : clamp(Math.floor(lum * (RAMP_LEN - 1)), 1, RAMP_LEN - 1);
+      : clamp(Math.floor(lum * (RAMP_LEN - 1)), 4, RAMP_LEN - 1);
 
     this.charBuf[idx] = charIdx;
     this.colorBuf[idx] = baseColorFn(lum);
@@ -309,7 +322,7 @@ export class AsciiBouquetRenderer {
   }
 
   drawStem(lily, stemP, rotSin, rotCos, scalePx, centerX, centerY, charAspect) {
-    const steps = Math.max(10, Math.ceil(40 * stemP));
+    const steps = Math.max(12, Math.ceil(64 * stemP));
     const radius = 0.015 * lily.scale;
 
     for (let i = 0; i <= steps; i++) {
@@ -452,7 +465,7 @@ export class AsciiBouquetRenderer {
                 const base = lum < 0.5
                   ? mixRgb(CORAL_SHADOW, CORAL_MID, lum * 2)
                   : mixRgb(CORAL_MID, CORAL_BRIGHT, (lum - 0.5) * 2);
-                return mixRgb(base, CREAM_BRIGHT, edgeTint * 0.4);
+                return mixPackedRgb(base, CREAM_BRIGHT, edgeTint * 0.4);
               }
               return lum < 0.5
                 ? mixRgb(CREAM_SHADOW, CREAM_MID, lum * 2)

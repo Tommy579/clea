@@ -14,7 +14,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         birthday: resolve(root, "birthday/index.html"),
-        lilys: resolve(root, "lilys/index.html"),
+        "flowers/lilys": resolve(root, "flowers/lilys/index.html"),
       },
     },
   },
