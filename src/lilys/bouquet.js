@@ -152,12 +152,26 @@ function buildBouquet(config) {
   const layout = config?.bouquetLayout?.length
     ? config.bouquetLayout
     : DEFAULT_LILY_CONFIG.bouquetLayout;
+  const mainSpec = config?.flowerSpec || DEFAULT_LILY_CONFIG.flowerSpec;
+  const companionSpec = config?.companionSpec || mainSpec?.companionSpec || null;
 
   const originY = -0.78;
   const waistY = -0.28;
   const totalFlowers = layout.length;
 
   return layout.map((s, idx) => {
+    const scale = clamp(s.scale ?? 1.0, 0.55, 1.45);
+    const isCompanion = Boolean(
+      companionSpec && (s.companion || s.isCompanion || s.variant === "companion")
+    );
+    const activeSpec = isCompanion ? companionSpec : mainSpec;
+    const droop = clamp(s.droop ?? activeSpec?.droop ?? 0, 0, 1.5);
+    const stemClusterCount = clamp(
+      Math.round(s.stemClusterCount ?? activeSpec?.stemClusterCount ?? 1),
+      1,
+      5
+    );
+
     const sinT = Math.sin(s.tilt);
     const cosT = Math.cos(s.tilt);
     const dirX = Math.cos(s.az) * sinT;
@@ -166,7 +180,7 @@ function buildBouquet(config) {
 
     const tipX = dirX * (0.28 + s.tilt * 0.48);
     const tipZ = dirZ * (0.28 + s.tilt * 0.48);
-    const tipY = s.height;
+    const tipY = s.height - droop * 0.03;
 
     const waistX = dirX * 0.04;
     const waistZ = dirZ * 0.04;
@@ -175,14 +189,14 @@ function buildBouquet(config) {
     const p1 = [waistX, waistY, waistZ];
     const p2 = [
       lerp(waistX, tipX, 0.55),
-      lerp(waistY, tipY, 0.68),
+      lerp(waistY, tipY, 0.68) + droop * 0.05,
       lerp(waistZ, tipZ, 0.55),
     ];
     const p3 = [tipX, tipY, tipZ];
 
     const flowerAxis = normalize(
       dirX * 1.05,
-      dirY * 0.7,
+      dirY * 0.7 - droop * 0.85,
       dirZ * 1.05 + (s.faceUser ?? 0.5) * 0.92
     );
 
@@ -193,8 +207,8 @@ function buildBouquet(config) {
       leaves.push({
         stemT,
         az: leafAz,
-        length: (0.26 + (idx % 2) * 0.04) * s.scale,
-        width: 0.048 * s.scale,
+        length: (0.26 + (idx % 2) * 0.04) * scale,
+        width: 0.048 * scale,
         arch: 0.45 + l * 0.12,
         startOffset: 0.5 + l * 0.3,
       });
@@ -205,6 +219,10 @@ function buildBouquet(config) {
 
     return {
       ...s,
+      scale,
+      isCompanion,
+      droop,
+      stemClusterCount,
       start,
       p0,
       p1,
@@ -223,6 +241,7 @@ export class AsciiBouquetRenderer {
   constructor(config = DEFAULT_LILY_CONFIG) {
     this.config = config;
     this.spec = config.flowerSpec || DEFAULT_LILY_CONFIG.flowerSpec;
+    this.companionSpec = config.companionSpec || this.spec?.companionSpec || null;
     this.bouquet = buildBouquet(config);
 
     this.cols = 0;
@@ -355,8 +374,48 @@ export class AsciiBouquetRenderer {
         const rawBloom = clamp(bloomT / flower.bloomDuration, 0, 1);
         const swellP = easeOutCubic(clamp(rawBloom / 0.25, 0, 1));
         const openP = rawBloom > 0.22 ? easeOutBack((rawBloom - 0.22) / 0.78, 1.25) : 0;
-        const tipPos = cubicBezier(flower.p0, flower.p1, p2, p3, stemP);
-        this.drawParametricFlower(flower, tipPos, swellP, openP, wiltAmt, rotSin, rotCos, scalePx, centerX, centerY, charAspect);
+        const activeSpec = flower.isCompanion && this.companionSpec ? this.companionSpec : this.spec;
+        const clusterCount = flower.stemClusterCount || 1;
+
+        if (clusterCount <= 1) {
+          const tipPos = cubicBezier(flower.p0, flower.p1, p2, p3, stemP);
+          this.drawParametricFlower(
+            flower, tipPos, swellP, openP, wiltAmt,
+            rotSin, rotCos, scalePx, centerX, centerY, charAspect,
+            activeSpec, 1.0
+          );
+        } else {
+          for (let c = 0; c < clusterCount; c++) {
+            const frac = c / (clusterCount - 1);
+            const tOnStem = stemP * (0.64 + 0.36 * frac);
+            const basePos = cubicBezier(flower.p0, flower.p1, p2, p3, tOnStem);
+            const tang = cubicBezierTangent(flower.p0, flower.p1, p2, p3, tOnStem);
+            const sideAz = flower.az + (c % 2 === 0 ? 0.55 : -0.55) + c * 0.35;
+            const outR = (1 - frac * 0.45) * 0.032 * flower.scale;
+            const floretPos = [
+              basePos[0] + Math.cos(sideAz) * outR,
+              basePos[1] - tang[1] * 0.01,
+              basePos[2] + Math.sin(sideAz) * outR,
+            ];
+            const cSwell = clamp(swellP * (1.15 - (1 - frac) * 0.25), 0.15, 1);
+            const cOpen = clamp(openP * (1.05 - (1 - frac) * 0.18), 0, 1.08);
+            const cScale = 0.72 + 0.28 * frac;
+            const floretFlower = {
+              ...flower,
+              roll: (flower.roll ?? 0) + c * 1.1,
+              flowerAxis: normalize(
+                flower.flowerAxis[0] * 0.65 + Math.cos(sideAz) * 0.45,
+                flower.flowerAxis[1] - 0.18 * (1 - frac),
+                flower.flowerAxis[2] * 0.65 + Math.sin(sideAz) * 0.45
+              ),
+            };
+            this.drawParametricFlower(
+              floretFlower, floretPos, cSwell, cOpen, wiltAmt,
+              rotSin, rotCos, scalePx, centerX, centerY, charAspect,
+              activeSpec, cScale
+            );
+          }
+        }
       }
     }
   }
@@ -441,8 +500,8 @@ export class AsciiBouquetRenderer {
     }
   }
 
-  drawParametricFlower(flower, origin, swellP, openP, wiltAmt, rotSin, rotCos, scalePx, centerX, centerY, charAspect) {
-    const spec = this.spec;
+  drawParametricFlower(flower, origin, swellP, openP, wiltAmt, rotSin, rotCos, scalePx, centerX, centerY, charAspect, specOverride = null, clusterScale = 1) {
+    const spec = specOverride || this.spec;
     // Gentle downward head droop as the flower wilts
     const axis = normalize(
       flower.flowerAxis[0],
@@ -453,29 +512,51 @@ export class AsciiBouquetRenderer {
     const t1 = normalize(...cross(axis[0], axis[1], axis[2], ref[0], ref[1], ref[2]));
     const t2 = cross(axis[0], axis[1], axis[2], t1[0], t1[1], t1[2]);
 
-    const flowerScale = flower.scale * (0.28 + 0.72 * swellP);
-    const petalLen = (spec.petalLength ?? 0.34) * flowerScale;
-    const layers = clamp(spec.layers ?? 1, 1, 3);
-    const petalCount = clamp(spec.petalCount ?? 6, 4, 24);
-    const baseFlare = spec.flareAngle ?? 1.2;
-    const baseRecurve = spec.recurve ?? 0.52;
+    const flowerScale = flower.scale * clusterScale * (0.28 + 0.72 * swellP);
+    const petalLen = clamp(spec.petalLength ?? 0.34, 0.12, 0.44) * flowerScale;
+    const basePetalW = clamp(spec.petalWidth ?? 0.082, 0.018, 0.16);
+    const layers = clamp(spec.layers ?? 1, 1, 6);
+    const petalCount = clamp(spec.petalCount ?? 6, 3, 28);
+    const baseFlare = Math.max(0.25, spec.flareAngle ?? 1.2);
+    const baseRecurve = Math.max(-0.55, spec.recurve ?? 0.52);
+    const innerFlareScale = spec.innerFlareScale ?? null;
+    const tipRoll = spec.tipRoll ?? 0;
     const cupDepth = spec.cupDepth ?? 0.022;
     const tipPow = spec.tipPointiness ?? 0.72;
+    const petalShape = spec.petalShape || "tapered";
+    const petalStyle = spec.petalStyle || "standard";
+    const ruffleAmp = spec.ruffleAmp ?? 0;
+    const ruffleFreq = spec.ruffleFreq ?? 5;
     const hasSpeckles = Boolean(spec.hasSpeckles);
 
-    const pal = flower.variant === "secondary"
-      ? (spec.palettes?.secondary || DEFAULT_LILY_CONFIG.flowerSpec.palettes.secondary)
-      : (spec.palettes?.primary || DEFAULT_LILY_CONFIG.flowerSpec.palettes.primary);
+    const palettes = spec.palettes || DEFAULT_LILY_CONFIG.flowerSpec.palettes;
+    const pal = palettes[flower.variant]
+      || (flower.variant === "secondary" ? DEFAULT_LILY_CONFIG.flowerSpec.palettes.secondary : null)
+      || palettes.primary
+      || DEFAULT_LILY_CONFIG.flowerSpec.palettes.primary;
 
-    // Adjust sampling density so multi-petal flowers stay fast at 60fps
+    // Adaptive sampling density so high petalCount, layers, or stem clusters stay fast at 60fps
     const totalPetals = petalCount * layers;
-    const uSteps = totalPetals > 12 ? 22 : 32;
-    const vSteps = totalPetals > 12 ? 6 : 10;
+    const clusterCount = flower.stemClusterCount || 1;
+    let uSteps = 32;
+    let vSteps = 10;
+    if (clusterCount > 1 || totalPetals > 36) {
+      uSteps = 14;
+      vSteps = 4;
+    } else if (totalPetals > 20) {
+      uSteps = 18;
+      vSteps = 5;
+    } else if (totalPetals > 12) {
+      uSteps = 22;
+      vSteps = 6;
+    }
 
     for (let layer = 0; layer < layers; layer++) {
       const layerRatio = layers > 1 ? layer / (layers - 1) : 0;
       const layerLen = petalLen * (1 - layerRatio * 0.24);
-      const layerFlare = baseFlare * (1 - layerRatio * 0.28) + wiltAmt * 0.24;
+      const layerFlare = innerFlareScale !== null
+        ? baseFlare * lerp(1, innerFlareScale, layerRatio) + wiltAmt * 0.24
+        : baseFlare * (1 - layerRatio * 0.28) + wiltAmt * 0.24;
       const layerAngleOffset = layer * (Math.PI / petalCount);
 
       for (let p = 0; p < petalCount; p++) {
@@ -488,17 +569,59 @@ export class AsciiBouquetRenderer {
         const lat = cross(axis[0], axis[1], axis[2], radX, radY, radZ);
 
         const petalOpen = isInner ? clamp(openP * 1.05 - 0.08, 0, 1.08) : openP;
-        const flareAngle = lerp(0.18, isInner ? layerFlare * 0.92 : layerFlare, petalOpen);
-        const maxHalfW = (spec.petalWidth ?? 0.08) * flowerScale * (1 - layerRatio * 0.16);
+
+        // Petal style modifiers (standard, iris, orchid)
+        const isIrisFall = petalStyle === "iris" && p % 2 === 0;
+        const isIrisStandard = petalStyle === "iris" && p % 2 === 1;
+        const isOrchidLip = petalStyle === "orchid" && p === 0;
+        const isOrchidLateral = petalStyle === "orchid" && (p === 1 || p === petalCount - 1);
+
+        let styleFlareMul = isInner && innerFlareScale === null ? 0.92 : (isInner && layers === 1 ? innerFlareScale : 1.0);
+        let styleLenMul = 1.0;
+        let styleWidthMul = 1.0;
+        let styleRecurve = baseRecurve;
+
+        if (isIrisFall) {
+          styleFlareMul *= 1.18;
+          styleRecurve = Math.max(baseRecurve, 0.58);
+          styleWidthMul = 1.12;
+        } else if (isIrisStandard) {
+          styleFlareMul *= 0.42;
+          styleRecurve = Math.min(baseRecurve, -0.22);
+          styleLenMul = 0.92;
+        } else if (isOrchidLip) {
+          styleFlareMul *= 1.15;
+          styleWidthMul = 1.48;
+          styleLenMul = 0.95;
+          styleRecurve = Math.max(baseRecurve, 0.32);
+        } else if (isOrchidLateral) {
+          styleWidthMul = 1.18;
+        }
+
+        const flareAngle = lerp(0.18, layerFlare * styleFlareMul, petalOpen);
+        const pLen = layerLen * styleLenMul;
+        const maxHalfW = basePetalW * styleWidthMul * flowerScale * (1 - layerRatio * 0.16);
 
         for (let iu = 0; iu <= uSteps; iu++) {
           const u = iu / uSteps;
-          const recurve = petalOpen * (baseRecurve + wiltAmt * 0.16) * Math.pow(Math.max(0, u - 0.35) / 0.65, 2);
-          const localAngle = flareAngle * Math.pow(u, 0.82) + recurve;
+          const recurve = petalOpen * (styleRecurve + wiltAmt * 0.16) * Math.pow(Math.max(0, u - 0.35) / 0.65, 2);
+          const rollTerm = tipRoll !== 0 && u > 0.72
+            ? petalOpen * tipRoll * Math.pow((u - 0.72) / 0.28, 2)
+            : 0;
+          const localAngle = flareAngle * Math.pow(u, 0.82) + recurve + rollTerm;
 
-          const rDist = Math.sin(localAngle) * u * layerLen * 1.16;
-          const aDist = Math.cos(localAngle * 0.72) * u * layerLen;
-          const halfW = maxHalfW * Math.sin(Math.pow(u, tipPow) * Math.PI) * (1 - 0.12 * u);
+          const rDist = Math.sin(localAngle) * u * pLen * 1.16;
+          const aDist = Math.cos(localAngle * 0.72) * u * pLen;
+
+          let widthProfile;
+          if (petalShape === "rounded") {
+            widthProfile = Math.sin(Math.pow(u, 0.52) * Math.PI) * (0.85 + 0.25 * Math.sin(u * Math.PI));
+          } else if (petalShape === "fan") {
+            widthProfile = (0.22 + 0.78 * Math.pow(u, 0.62)) * Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.88);
+          } else {
+            widthProfile = Math.sin(Math.pow(u, tipPow) * Math.PI) * (1 - 0.12 * u);
+          }
+          const halfW = maxHalfW * widthProfile;
 
           const nOut = Math.cos(localAngle);
           const nAx = Math.sin(localAngle);
@@ -512,23 +635,32 @@ export class AsciiBouquetRenderer {
           for (let iv = -vSteps; iv <= vSteps; iv++) {
             const v = iv / vSteps;
             const cup = (1 - v * v) * cupDepth * flowerScale * Math.sin(u * Math.PI);
-            const wx = origin[0] + axis[0] * (aDist + cup) + radX * rDist + lat[0] * (v * halfW);
-            const wy = origin[1] + axis[1] * (aDist + cup) + radY * rDist + lat[1] * (v * halfW) + sagY;
-            const wz = origin[2] + axis[2] * (aDist + cup) + radZ * rDist + lat[2] * (v * halfW);
+            const ruffle = (ruffleAmp > 0 || isOrchidLip)
+              ? Math.sin(u * Math.PI * ruffleFreq + v * 2.5)
+                * (ruffleAmp > 0 ? ruffleAmp : 0.012)
+                * flowerScale
+                * Math.pow(Math.abs(v), 0.7) * u
+              : 0;
+
+            const axDisp = aDist + cup + ruffle;
+            const wx = origin[0] + axis[0] * axDisp + radX * rDist + lat[0] * (v * halfW);
+            const wy = origin[1] + axis[1] * axDisp + radY * rDist + lat[1] * (v * halfW) + sagY;
+            const wz = origin[2] + axis[2] * axDisp + radZ * rDist + lat[2] * (v * halfW);
 
             const edgeShade = 1.0 - 0.16 * Math.pow(Math.abs(v), 2.4);
             const throatShade = u < 0.18 ? 0.78 + 0.22 * (u / 0.18) : 1.0;
             const shadeMul = edgeShade * throatShade;
 
             const isSpeckle = hasSpeckles && u > 0.18 && u < 0.56 && Math.abs(v) < 0.55 && ((iu * 7 + Math.abs(iv) * 13 + p) % 19 === 0);
+            const isSignal = (isIrisFall || isOrchidLip) && u > 0.14 && u < 0.44 && Math.abs(v) < 0.36;
 
             this.plot(
               wx, wy, wz,
               nx, ny, nz,
               (lum) => {
                 let packed;
-                if (u < 0.2) {
-                  packed = mixRgb(pal.throat, pal.mid, u / 0.2);
+                if (u < 0.2 || isSignal) {
+                  packed = mixRgb(pal.throat, pal.mid, isSignal ? 0.25 : u / 0.2);
                 } else if (isSpeckle && pal.spot) {
                   packed = mixRgb(pal.mid, pal.spot, 0.85);
                 } else {
@@ -549,10 +681,59 @@ export class AsciiBouquetRenderer {
       }
     }
 
-    // Center: either stamens+pistil or textured floral disk (sunflower/daisy/dahlia)
-    if (openP > 0.18) {
-      if (spec.centerType === "disk") {
-        const diskR = (spec.diskRadius ?? 0.085) * flowerScale * clamp((openP - 0.15) / 0.7, 0.2, 1);
+    // Optional trumpet/cup corona (e.g., daffodil / narcissus)
+    if (spec.hasCorona && openP > 0.15) {
+      const cLen = (spec.coronaLength ?? 0.12) * flowerScale * clamp((openP - 0.12) / 0.72, 0.2, 1);
+      const cRad = (spec.coronaRadius ?? 0.052) * flowerScale;
+      const cFlare = spec.coronaFlare ?? 0.45;
+      const cRuffle = spec.coronaRuffle ?? 0.012;
+      const cPal = spec.coronaPalette || pal;
+      const cStepsU = 12;
+      const cStepsT = 22;
+
+      for (let iu = 0; iu <= cStepsU; iu++) {
+        const u = iu / cStepsU;
+        const baseR = cRad * (0.65 + u * (0.35 + cFlare));
+        const along = u * cLen;
+        for (let it = 0; it < cStepsT; it++) {
+          const theta = (it / cStepsT) * Math.PI * 2;
+          const ruffleR = cRuffle * flowerScale * Math.pow(u, 1.5) * Math.sin(theta * 9);
+          const r = baseR + ruffleR;
+          const dx = t1[0] * Math.cos(theta) + t2[0] * Math.sin(theta);
+          const dy = t1[1] * Math.cos(theta) + t2[1] * Math.sin(theta);
+          const dz = t1[2] * Math.cos(theta) + t2[2] * Math.sin(theta);
+
+          this.plot(
+            origin[0] + axis[0] * along + dx * r,
+            origin[1] + axis[1] * along + dy * r,
+            origin[2] + axis[2] * along + dz * r,
+            dx * 0.85 + axis[0] * 0.35,
+            dy * 0.85 + axis[1] * 0.35,
+            dz * 0.85 + axis[2] * 0.35,
+            (lum) => {
+              const base = lum < 0.5
+                ? mixRgb(cPal.shadow || pal.shadow, cPal.mid || pal.mid, lum * 2)
+                : mixRgb(cPal.mid || pal.mid, cPal.bright || pal.bright, (lum - 0.5) * 2);
+              const rimMix = u > 0.78 && cPal.spot ? mixPackedRgb(base, cPal.spot, (u - 0.78) * 3.5) : base;
+              return wiltAmt > 0 ? mixPackedRgb(rimMix, DRIED_PETAL, wiltAmt * 0.4) : rimMix;
+            },
+            null,
+            0.95,
+            rotSin, rotCos, scalePx, centerX, centerY, charAspect
+          );
+        }
+      }
+    }
+
+    // Center: "none", "disk" (textured floral disk), or "stamens" (default)
+    const centerType = spec.centerType || "stamens";
+    if (openP > 0.18 && centerType !== "none") {
+      if (centerType === "disk") {
+        const diskR = clamp(spec.diskRadius ?? 0.085, 0.03, 0.15) * flowerScale * clamp((openP - 0.15) / 0.7, 0.2, 1);
+        const dPal = spec.diskPalette || {};
+        const dDark = dPal.dark || DISK_DARK;
+        const dMid = dPal.mid || DISK_MID;
+        const dBright = dPal.bright || DISK_BRIGHT;
         const rSteps = 7;
         for (let ir = 0; ir <= rSteps; ir++) {
           const rFrac = ir / rSteps;
@@ -572,7 +753,7 @@ export class AsciiBouquetRenderer {
               axis[1] + dy * rFrac * 0.4,
               axis[2] + dz * rFrac * 0.4,
               (lum) => {
-                const c = lum < 0.5 ? mixRgb(DISK_DARK, DISK_MID, lum * 2) : mixRgb(DISK_MID, DISK_BRIGHT, (lum - 0.5) * 2);
+                const c = lum < 0.5 ? mixRgb(dDark, dMid, lum * 2) : mixRgb(dMid, dBright, (lum - 0.5) * 2);
                 return wiltAmt > 0 ? mixPackedRgb(c, DRIED_PETAL, wiltAmt * 0.35) : c;
               },
               (ir + ia) % 2 === 0 ? 10 : 8,
