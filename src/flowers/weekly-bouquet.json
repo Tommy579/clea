@@ -1,51 +1,51 @@
 {
-  "generatedAt": "2026-12-05T15:11:59.317Z",
-  "species": "Anémone",
-  "message": "Un peu de douceur veloutée pour illuminer ton samedi, pensée toute tendre pour toi. 🥰",
+  "generatedAt": "2026-12-05T23:10:16.210Z",
+  "species": "Renoncule",
+  "message": "Ces quelques pétales dorés cueillis ce matin pour te faire sourire aujourd'hui. 🥰",
   "flowerSpec": {
-    "petalCount": 8,
-    "layers": 2,
-    "petalLength": 0.29,
-    "petalWidth": 0.088,
-    "flareAngle": 1.12,
-    "recurve": 0.18,
-    "cupDepth": 0.024,
-    "tipPointiness": 0.52,
-    "centerType": "disk",
+    "petalCount": 14,
+    "layers": 3,
+    "petalLength": 0.27,
+    "petalWidth": 0.08,
+    "flareAngle": 0.82,
+    "recurve": 0.22,
+    "cupDepth": 0.032,
+    "tipPointiness": 0.58,
+    "centerType": "stamens",
     "stamenCount": 10,
-    "diskRadius": 0.055,
+    "diskRadius": 0.045,
     "hasSpeckles": false,
     "palettes": {
       "primary": {
         "shadow": [
-          180,
+          160,
           125,
-          145
+          130
         ],
         "mid": [
           235,
-          182,
-          195
+          185,
+          190
         ],
         "bright": [
           255,
-          232,
-          238
+          230,
+          235
         ],
         "throat": [
-          135,
-          120,
+          240,
+          200,
           140
         ],
         "spot": [
           210,
-          140,
-          160
+          135,
+          140
         ]
       },
       "secondary": {
         "shadow": [
-          190,
+          170,
           130,
           120
         ],
@@ -56,18 +56,18 @@
         ],
         "bright": [
           255,
-          240,
+          238,
           230
         ],
         "throat": [
-          140,
-          120,
-          125
+          250,
+          210,
+          135
         ],
         "spot": [
           220,
-          150,
-          140
+          145,
+          130
         ]
       }
     }
