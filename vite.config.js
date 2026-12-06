@@ -16,6 +16,7 @@ export default defineConfig({
         main: resolve(root, "index.html"),
         birthday: resolve(root, "birthday/index.html"),
         flowers: resolve(root, "flowers/index.html"),
+        dateNice: resolve(root, "date-nice/index.html"),
       },
     },
   },

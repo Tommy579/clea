@@ -362,6 +362,13 @@
     background: #000000;
   }
 
+  /* Aperçu « Un soir à Nice » : scène nocturne animée. */
+  .card-grid .card > #preview-date-nice {
+    background: #070d16;
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
+
   .card-grid .card > picture {
     background: var(--bg);
   }
