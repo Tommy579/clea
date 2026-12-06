@@ -1,4 +1,4 @@
-import { AsciiBouquetRenderer, DEPLOY_DURATION } from "../lilys/bouquet.js";
+import { AsciiBouquetRenderer, DEPLOY_DURATION } from "./bouquet.js";
 import weeklyBouquet from "./weekly-bouquet.json";
 
 const canvas = document.getElementById("stage");

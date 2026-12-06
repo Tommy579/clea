@@ -13,9 +13,9 @@ export default defineConfig({
     assetsInlineLimit: 4096,
     rollupOptions: {
       input: {
+        main: resolve(root, "index.html"),
         birthday: resolve(root, "birthday/index.html"),
         flowers: resolve(root, "flowers/index.html"),
-        "flowers/lilys": resolve(root, "flowers/lilys/index.html"),
       },
     },
   },

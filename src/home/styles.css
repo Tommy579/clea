@@ -1,0 +1,468 @@
+@layer reset, base, components, utilities;
+
+:root {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #fdf2f6;
+  --ink: #241118;
+  --muted: #6d535e;
+  --rose: #b84b70;
+  --rose-soft: #f6dce6;
+  --accent: #c9185b;
+  --accent-hover: #b1134f;
+  --line: rgba(184, 75, 112, 0.18);
+  --line-strong: rgba(184, 75, 112, 0.36);
+
+  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-pill: 999px;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  ul {
+    margin: 0;
+  }
+
+  ul[role="list"] {
+    padding: 0;
+    list-style: none;
+  }
+
+  img,
+  canvas,
+  svg {
+    display: block;
+  }
+}
+
+@layer base {
+  body {
+    min-block-size: 100dvb;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .page-shell {
+    inline-size: min(100%, 960px);
+    margin-inline: auto;
+    padding-block: clamp(var(--space-6), 6vw, var(--space-7)) var(--space-7);
+    padding-inline: clamp(var(--space-4), 4vw, var(--space-6));
+  }
+
+  .page-header {
+    margin-block-end: var(--space-6);
+  }
+
+  .page-header h1 {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(2.75rem, 7vw, 4rem);
+    line-height: 0.96;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  .page-intro {
+    margin-block-start: var(--space-3);
+    max-inline-size: 56ch;
+    color: var(--muted);
+    font-size: 1rem;
+    text-wrap: pretty;
+  }
+
+  .page-main {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .section-title {
+    margin-block-end: var(--space-4);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(1.5rem, 3.2vw, 1.85rem);
+    line-height: 1.1;
+    color: var(--ink);
+  }
+}
+
+@layer components {
+  .featured-slot {
+    container: featured-card / inline-size;
+  }
+
+  .card-anchor {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+  }
+
+  .card-anchor:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    overflow: clip;
+    transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
+  }
+
+  .card-anchor:hover .card {
+    border-color: var(--line-strong);
+  }
+
+  /* ── Card épinglée (Fleurs) ─────────────────────────────── */
+  .card--pinned {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .card--pinned .card__stage {
+    background: #000000;
+    aspect-ratio: 16 / 10;
+    inline-size: 100%;
+  }
+
+  .card--pinned .card__canvas {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .card--pinned .card__header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-5) var(--space-5) 0;
+  }
+
+  .pin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--rose-soft);
+    color: var(--rose);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .card--pinned h3 {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(2rem, 4.5vw, 2.5rem);
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .card--pinned .card__desc {
+    padding: var(--space-3) var(--space-5) 0;
+    max-inline-size: 52ch;
+    color: var(--muted);
+    font-size: 0.96875rem;
+    text-wrap: pretty;
+  }
+
+  .card--pinned .card__action {
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    display: flex;
+    align-items: center;
+  }
+
+  .cta-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 44px;
+    padding: 10px 20px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: background-color 0.2s var(--ease);
+  }
+
+  .card-anchor--pinned:hover .cta-primary {
+    background: var(--accent-hover);
+  }
+
+  @container featured-card (inline-size >= 620px) {
+    .card--pinned {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .card--pinned .card__stage {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      aspect-ratio: auto;
+      min-block-size: 290px;
+      block-size: 100%;
+    }
+
+    .card--pinned .card__header,
+    .card--pinned .card__desc,
+    .card--pinned .card__action {
+      grid-column: 2;
+    }
+
+    .card--pinned .card__header {
+      padding-block-start: var(--space-6);
+      padding-inline: var(--space-6);
+    }
+
+    .card--pinned .card__desc {
+      padding-inline: var(--space-6);
+    }
+
+    .card--pinned .card__action {
+      align-self: end;
+      padding: var(--space-5) var(--space-6) var(--space-6);
+    }
+  }
+
+  /* ── Grille des autres pages (subgrid) ──────────────────── */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: var(--space-5);
+  }
+
+  .card-grid > li {
+    grid-row: span 3;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .card-grid .card-anchor {
+    grid-row: span 3;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .card-grid .card {
+    grid-row: span 3;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-content: start;
+  }
+
+  .card-grid .card > canvas,
+  .card-grid .card > img {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 16 / 10;
+  }
+
+  .card-grid .card > canvas {
+    background: #000000;
+  }
+
+  .card-grid .card > img {
+    object-fit: contain;
+    object-position: center;
+    background: var(--bg);
+  }
+
+  .card-grid .card > h3 {
+    padding: var(--space-4) var(--space-5) 0;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 1.65rem;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+
+  .card-grid .card > p {
+    padding: var(--space-2) var(--space-5) var(--space-5);
+    color: var(--muted);
+    font-size: 0.9375rem;
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 620px) {
+    .card-grid:has(> li:only-child) > li,
+    .card-grid:has(> li:only-child) .card-anchor {
+      grid-row: auto;
+      display: block;
+    }
+
+    .card-grid:has(> li:only-child) .card {
+      grid-row: auto;
+      grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      align-content: stretch;
+    }
+
+    .card-grid:has(> li:only-child) .card > img,
+    .card-grid:has(> li:only-child) .card > canvas {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      block-size: 100%;
+    }
+
+    .card-grid:has(> li:only-child) .card > h3,
+    .card-grid:has(> li:only-child) .card > p {
+      grid-column: 2;
+      padding-inline: var(--space-6);
+    }
+
+    .card-grid:has(> li:only-child) .card > h3 {
+      padding-block-start: var(--space-6);
+    }
+
+    .card-grid:has(> li:only-child) .card > p {
+      padding-block-end: var(--space-6);
+    }
+  }
+
+  /* ── Card Marges (site public) ──────────────────────────── */
+  .card--external {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-5);
+  }
+
+  .external-mark {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border-radius: var(--radius-sm);
+    background: var(--rose-soft);
+    color: var(--rose);
+  }
+
+  .card--external-text {
+    min-inline-size: 0;
+  }
+
+  .card--external-text h3 {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 1.65rem;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+
+  .card--external-text p {
+    margin-block-start: var(--space-1);
+    color: var(--muted);
+    font-size: 0.9375rem;
+    text-wrap: pretty;
+  }
+
+  .external-cue {
+    grid-column: 1 / -1;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 44px;
+    padding: 8px 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--rose);
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: border-color 0.2s var(--ease), color 0.2s var(--ease);
+  }
+
+  .card-anchor--external:hover .external-cue {
+    border-color: var(--rose);
+    color: var(--ink);
+  }
+
+  @media (min-width: 620px) {
+    .card--external {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .external-cue {
+      grid-column: auto;
+      justify-self: end;
+    }
+  }
+}
+
+@layer utilities {
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card,
+    .cta-primary,
+    .external-cue {
+      transition: none;
+    }
+  }
+}
