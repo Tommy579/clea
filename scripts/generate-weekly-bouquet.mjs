@@ -70,8 +70,8 @@ export function sanitizeMessage(raw) {
 }
 
 const GEMINI_MODELS = [
-  process.env.GEMINI_MODEL || "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  process.env.GEMINI_MODEL || "gemini-3.8-flash",
+  "gemini-2.5-flash",
 ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
 const RGB_SCHEMA = { type: "ARRAY", items: { type: "INTEGER" } };
@@ -292,8 +292,9 @@ export function sanitizeBouquetLayout(rawLayout, availableVariants = ["primary",
     { az: 2.2, tilt: 0.55, height: 0.88, scale: 1.05, variant: "secondary", roll: 2.1, faceUser: 0.75, companion: false },
     { az: 4.7, tilt: 0.5, height: 0.78, scale: 1.0, variant: "primary", roll: 0.8, faceUser: 0.2, companion: false },
   ];
+  const initialLen = list.length;
   while (list.length < 4) {
-    const base = list[list.length % list.length];
+    const base = list[list.length % initialLen];
     list.push({ ...base, az: (Number(base.az || 0) + 1.57 * list.length) % 6.283 });
   }
   return list.map((s, idx) => {
