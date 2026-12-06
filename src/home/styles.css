@@ -1,18 +1,65 @@
 @layer reset, base, components, utilities;
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  --bg: #ffffff;
-  --surface: #fdf2f6;
-  --ink: #241118;
-  --muted: #6d535e;
-  --rose: #b84b70;
-  --rose-soft: #f6dce6;
-  --accent: #c9185b;
-  --accent-hover: #b1134f;
-  --line: rgba(184, 75, 112, 0.18);
-  --line-strong: rgba(184, 75, 112, 0.36);
+  --bg-light: #ffffff;
+  --bg-dark: #140d10;
+  --surface-light: #fdf2f6;
+  --surface-dark: #1f1419;
+  --ink-light: #241118;
+  --ink-dark: #f7ebef;
+  --muted-light: #6d535e;
+  --muted-dark: #c4a9b4;
+  --rose-light: #b84b70;
+  --rose-dark: #ec8bb0;
+  --rose-soft-light: #f6dce6;
+  --rose-soft-dark: #2f1c25;
+  --accent-light: #c9185b;
+  --accent-dark: #d42265;
+  --accent-hover-light: #b1134f;
+  --accent-hover-dark: #e02e72;
+  --line-light: rgba(184, 75, 112, 0.18);
+  --line-dark: rgba(236, 139, 176, 0.18);
+  --line-strong-light: rgba(184, 75, 112, 0.36);
+  --line-strong-dark: rgba(236, 139, 176, 0.36);
+
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --ink: var(--ink-light);
+  --muted: var(--muted-light);
+  --rose: var(--rose-light);
+  --rose-soft: var(--rose-soft-light);
+  --accent: var(--accent-light);
+  --accent-hover: var(--accent-hover-light);
+  --line: var(--line-light);
+  --line-strong: var(--line-strong-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --ink: var(--ink-dark);
+    --muted: var(--muted-dark);
+    --rose: var(--rose-dark);
+    --rose-soft: var(--rose-soft-dark);
+    --accent: var(--accent-dark);
+    --accent-hover: var(--accent-hover-dark);
+    --line: var(--line-dark);
+    --line-strong: var(--line-strong-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --ink: light-dark(var(--ink-light), var(--ink-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --rose: light-dark(var(--rose-light), var(--rose-dark));
+    --rose-soft: light-dark(var(--rose-soft-light), var(--rose-soft-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+    --line: light-dark(var(--line-light), var(--line-dark));
+    --line-strong: light-dark(var(--line-strong-light), var(--line-strong-dark));
+  }
 
   --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -303,7 +350,9 @@
   }
 
   .card-grid .card > canvas,
-  .card-grid .card > img {
+  .card-grid .card > img,
+  .card-grid .card > picture {
+    display: block;
     inline-size: 100%;
     block-size: auto;
     aspect-ratio: 16 / 10;
@@ -313,7 +362,14 @@
     background: #000000;
   }
 
-  .card-grid .card > img {
+  .card-grid .card > picture {
+    background: var(--bg);
+  }
+
+  .card-grid .card > img,
+  .card-grid .card > picture > img {
+    inline-size: 100%;
+    block-size: 100%;
     object-fit: contain;
     object-position: center;
     background: var(--bg);
@@ -351,6 +407,7 @@
     }
 
     .card-grid:has(> li:only-child) .card > img,
+    .card-grid:has(> li:only-child) .card > picture,
     .card-grid:has(> li:only-child) .card > canvas {
       grid-column: 1;
       grid-row: 1 / -1;

@@ -50,7 +50,7 @@ body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, #ffffff 0%, #ffffff 54%, #fdf2f6 100%);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg) 54%, var(--surface) 100%);
 }
 
 /* ── scène 3D, plein écran ────────────────────────────────── */
@@ -67,7 +67,7 @@ body {
 }
 
 .app.is-aside .bg {
-  background: #ffffff;
+  background: var(--bg);
 }
 
 .stage.is-interactive {
@@ -113,8 +113,8 @@ body {
   background: linear-gradient(
     180deg,
     transparent 74%,
-    rgba(255, 255, 255, 0.72) 90%,
-    rgba(255, 255, 255, 0.94) 100%
+    var(--scrim-mid) 90%,
+    var(--scrim-strong) 100%
   );
 }
 
@@ -141,13 +141,20 @@ body {
 }
 
 .brand {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 1.25rem;
   line-height: 1;
   color: var(--ink);
   letter-spacing: -0.01em;
+  text-decoration: none;
+  border-radius: 6px;
   flex: 0 0 auto;
+  transition: color 0.2s var(--ease);
 }
 
 .progress-wrap {
@@ -234,7 +241,7 @@ body {
   margin: 12px 0 0;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(253, 242, 246, 0.88);
+  background: var(--hint-bg);
   border: 1px solid var(--line);
   font-family: var(--font-sans);
   font-size: 0.78rem;
@@ -451,7 +458,7 @@ body {
   border: 1px solid var(--line);
   background: var(--surface);
   scroll-snap-align: center;
-  box-shadow: 0 14px 30px -20px rgba(36, 17, 24, 0.24);
+  box-shadow: 0 14px 30px -20px var(--photo-shadow);
 }
 
 .strip-nav {
@@ -476,6 +483,10 @@ body {
 }
 
 @media (hover: hover) {
+  .brand:hover {
+    color: var(--rose);
+  }
+
   .strip-btn:hover {
     background: var(--rose-soft);
     border-color: var(--rose);
@@ -557,8 +568,8 @@ body {
   pointer-events: none;
   background: radial-gradient(
     circle at 50% 56%,
-    rgba(255, 255, 255, 0.85),
-    rgba(253, 242, 246, 0.45) 45%,
+    var(--flash-core),
+    var(--flash-mid) 45%,
     transparent 70%
   );
   animation: flash 0.34s ease-out forwards;
@@ -767,14 +778,14 @@ body {
   }
 
   .bg {
-    background: linear-gradient(115deg, #ffffff 0%, #ffffff 52%, #fdf2f6 100%);
+    background: linear-gradient(115deg, var(--bg) 0%, var(--bg) 52%, var(--surface) 100%);
   }
 
   .scrim {
     background: linear-gradient(
       95deg,
-      rgba(255, 255, 255, 0.72) 0%,
-      rgba(255, 255, 255, 0.2) 38%,
+      var(--scrim-wide-start) 0%,
+      var(--scrim-wide-mid) 38%,
       transparent 60%
     );
   }

@@ -1,28 +1,108 @@
 /* ══════════════════════════════════════════════════════════
-   Design tokens : palette blanc et rose (2 calmes + 1 forte).
-
-     fond (calme 1, 60%)      #ffffff  blanc studio
-     surface (calme 2, 30%)   #fdf2f6  rose porcelaine
-     encre (texte)            #241118  prune profond
-     structure (calme rose)   #b84b70  rose soutenu lisible
-     accent (forte, < 10%)    #c9185b  framboise, action unique
-
-   Typographie : Instrument Serif pour les titres éditoriaux,
-   Plus Jakarta Sans pour l'interface et la lecture mobile.
+   Design tokens : palette blanc/prune et rose (2 calmes + 1 forte),
+   adaptée automatiquement au thème clair ou sombre du système.
    ══════════════════════════════════════════════════════════ */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  --bg: #ffffff;
-  --surface: #fdf2f6;
-  --ink: #241118;
-  --muted: #6d535e;
-  --rose: #b84b70;
-  --rose-soft: #f6dce6;
-  --accent: #c9185b;
-  --accent-hover: #b1134f;
-  --line: rgba(184, 75, 112, 0.18);
-  --line-strong: rgba(184, 75, 112, 0.36);
+  --bg-light: #ffffff;
+  --bg-dark: #140d10;
+  --surface-light: #fdf2f6;
+  --surface-dark: #1f1419;
+  --ink-light: #241118;
+  --ink-dark: #f7ebef;
+  --muted-light: #6d535e;
+  --muted-dark: #c4a9b4;
+  --rose-light: #b84b70;
+  --rose-dark: #ec8bb0;
+  --rose-soft-light: #f6dce6;
+  --rose-soft-dark: #2f1c25;
+  --accent-light: #c9185b;
+  --accent-dark: #d42265;
+  --accent-hover-light: #b1134f;
+  --accent-hover-dark: #e02e72;
+  --line-light: rgba(184, 75, 112, 0.18);
+  --line-dark: rgba(236, 139, 176, 0.18);
+  --line-strong-light: rgba(184, 75, 112, 0.36);
+  --line-strong-dark: rgba(236, 139, 176, 0.36);
+
+  --hint-bg-light: rgba(253, 242, 246, 0.88);
+  --hint-bg-dark: rgba(31, 20, 25, 0.86);
+  --scrim-mid-light: rgba(255, 255, 255, 0.72);
+  --scrim-mid-dark: rgba(20, 13, 16, 0.76);
+  --scrim-strong-light: rgba(255, 255, 255, 0.94);
+  --scrim-strong-dark: rgba(20, 13, 16, 0.94);
+  --scrim-wide-start-light: rgba(255, 255, 255, 0.72);
+  --scrim-wide-start-dark: rgba(20, 13, 16, 0.78);
+  --scrim-wide-mid-light: rgba(255, 255, 255, 0.2);
+  --scrim-wide-mid-dark: rgba(20, 13, 16, 0.24);
+  --flash-core-light: rgba(255, 255, 255, 0.85);
+  --flash-core-dark: rgba(247, 235, 239, 0.38);
+  --flash-mid-light: rgba(253, 242, 246, 0.45);
+  --flash-mid-dark: rgba(212, 34, 101, 0.2);
+  --photo-shadow-light: rgba(36, 17, 24, 0.24);
+  --photo-shadow-dark: rgba(0, 0, 0, 0.55);
+
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --ink: var(--ink-light);
+  --muted: var(--muted-light);
+  --rose: var(--rose-light);
+  --rose-soft: var(--rose-soft-light);
+  --accent: var(--accent-light);
+  --accent-hover: var(--accent-hover-light);
+  --line: var(--line-light);
+  --line-strong: var(--line-strong-light);
+  --hint-bg: var(--hint-bg-light);
+  --scrim-mid: var(--scrim-mid-light);
+  --scrim-strong: var(--scrim-strong-light);
+  --scrim-wide-start: var(--scrim-wide-start-light);
+  --scrim-wide-mid: var(--scrim-wide-mid-light);
+  --flash-core: var(--flash-core-light);
+  --flash-mid: var(--flash-mid-light);
+  --photo-shadow: var(--photo-shadow-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --ink: var(--ink-dark);
+    --muted: var(--muted-dark);
+    --rose: var(--rose-dark);
+    --rose-soft: var(--rose-soft-dark);
+    --accent: var(--accent-dark);
+    --accent-hover: var(--accent-hover-dark);
+    --line: var(--line-dark);
+    --line-strong: var(--line-strong-dark);
+    --hint-bg: var(--hint-bg-dark);
+    --scrim-mid: var(--scrim-mid-dark);
+    --scrim-strong: var(--scrim-strong-dark);
+    --scrim-wide-start: var(--scrim-wide-start-dark);
+    --scrim-wide-mid: var(--scrim-wide-mid-dark);
+    --flash-core: var(--flash-core-dark);
+    --flash-mid: var(--flash-mid-dark);
+    --photo-shadow: var(--photo-shadow-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --ink: light-dark(var(--ink-light), var(--ink-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --rose: light-dark(var(--rose-light), var(--rose-dark));
+    --rose-soft: light-dark(var(--rose-soft-light), var(--rose-soft-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+    --line: light-dark(var(--line-light), var(--line-dark));
+    --line-strong: light-dark(var(--line-strong-light), var(--line-strong-dark));
+    --hint-bg: light-dark(var(--hint-bg-light), var(--hint-bg-dark));
+    --scrim-mid: light-dark(var(--scrim-mid-light), var(--scrim-mid-dark));
+    --scrim-strong: light-dark(var(--scrim-strong-light), var(--scrim-strong-dark));
+    --scrim-wide-start: light-dark(var(--scrim-wide-start-light), var(--scrim-wide-start-dark));
+    --scrim-wide-mid: light-dark(var(--scrim-wide-mid-light), var(--scrim-wide-mid-dark));
+    --flash-core: light-dark(var(--flash-core-light), var(--flash-core-dark));
+    --flash-mid: light-dark(var(--flash-mid-light), var(--flash-mid-dark));
+    --photo-shadow: light-dark(var(--photo-shadow-light), var(--photo-shadow-dark));
+  }
 
   --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -6,8 +6,17 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#ffffff" />
-    <meta name="color-scheme" content="light" />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#140d10"
+      media="(prefers-color-scheme: dark)"
+    />
+    <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex, nofollow" />
 
     <title>Cléa</title>
@@ -91,14 +100,20 @@
             <li>
               <a class="card-anchor" href="./birthday/">
                 <article class="card">
-                  <img
-                    src="./birthday/og.png"
-                    alt="Gâteau d'anniversaire en 3D blanc et rose avec 18 bougies allumées"
-                    width="1200"
-                    height="630"
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  <picture>
+                    <source
+                      srcset="./birthday/og-dark.png"
+                      media="(prefers-color-scheme: dark)"
+                    />
+                    <img
+                      src="./birthday/og.png"
+                      alt="Gâteau d'anniversaire en 3D blanc et rose avec 18 bougies allumées"
+                      width="1200"
+                      height="630"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </picture>
                   <h3>Joyeux anniversaire</h3>
                   <p>
                     Un gâteau en 3D à faire tourner et 18 bougies à souffler pour les 18 ans.

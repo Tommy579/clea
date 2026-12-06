@@ -53,9 +53,47 @@
       #stage:active {
         cursor: grabbing;
       }
+
+      .back-link {
+        position: fixed;
+        top: max(6px, env(safe-area-inset-top));
+        left: max(16px, env(safe-area-inset-left));
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 44px;
+        padding-inline: 4px;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        line-height: 1.2;
+        color: rgba(255, 255, 255, 0.56);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-thickness: 1px;
+        transition: color 0.2s ease;
+      }
+
+      .back-link:hover {
+        color: rgba(255, 255, 255, 0.88);
+      }
+
+      .back-link:focus-visible {
+        outline: 2px solid #ffd6e7;
+        outline-offset: 3px;
+        border-radius: 4px;
+        color: #ffffff;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .back-link {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
+    <a class="back-link" href="../">Retour au site</a>
     <canvas id="stage" aria-label="Bouquet de fleurs en ASCII"></canvas>
     <script type="module" src="/src/flowers/main.js"></script>
   </body>

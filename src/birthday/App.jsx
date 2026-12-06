@@ -124,7 +124,9 @@ export default function App() {
 
       <div className="ui">
         <header className="topbar">
-          <span className="brand">{BIRTHDAY.name}</span>
+          <a className="brand" href="../" aria-label={`${BIRTHDAY.name} : retour à l'accueil`}>
+            {BIRTHDAY.name}
+          </a>
           <Progress index={index} total={SLIDES.length} />
         </header>
 

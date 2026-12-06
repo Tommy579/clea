@@ -89,6 +89,36 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
     fill.position.set(-2.4, 1.4, 4.2);
     scene.add(fill);
 
+    const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    let expoScale = 1;
+    let candleScale = 1;
+
+    function applyThemeLighting(isDark) {
+      if (isDark) {
+        hemi.color.setHex(0xf6dce6);
+        hemi.groundColor.setHex(0x2a1420);
+        hemi.intensity = 0.5;
+        key.intensity = 1.05;
+        rim.intensity = 1.35;
+        fill.intensity = 2.6;
+        expoScale = 0.92;
+        candleScale = 1.45;
+      } else {
+        hemi.color.setHex(0xffffff);
+        hemi.groundColor.setHex(0xf2ccd8);
+        hemi.intensity = 0.82;
+        key.intensity = 1.5;
+        rim.intensity = 1.15;
+        fill.intensity = 4;
+        expoScale = 1;
+        candleScale = 1;
+      }
+    }
+
+    applyThemeLighting(darkQuery.matches);
+    const onThemeChange = (e) => applyThemeLighting(e.matches);
+    darkQuery.addEventListener("change", onThemeChange);
+
     const built = buildCake();
     cake = built.group;
     flames = built.flames;
@@ -308,7 +338,7 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
         s.position.set(s.baseX, s.baseY, s.baseZ);
       });
       lights.forEach((l) => {
-        l.light.intensity = l.base;
+        l.light.intensity = l.base * candleScale;
       });
     }
 
@@ -392,6 +422,7 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
             const l = lights[i];
             l.light.intensity =
               l.base *
+              candleScale *
               (0.86 + 0.14 * Math.sin(t * 8.5 + l.seed) + 0.05 * Math.sin(t * 19 + l.seed * 3));
           }
           heart.position.y = TOP + 0.78 + Math.sin(t * 0.9) * 0.03;
@@ -404,7 +435,7 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
 
       renderer.toneMappingExposure = THREE.MathUtils.lerp(
         renderer.toneMappingExposure,
-        f.expo,
+        f.expo * expoScale,
         1 - Math.exp(-dt * 4.2)
       );
       renderer.render(scene, camera);
@@ -447,6 +478,7 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
       pitchOffset.destroy();
       io.disconnect();
       ro.disconnect();
+      darkQuery.removeEventListener("change", onThemeChange);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", stopDrag);
       el.removeEventListener("pointerdown", onDown);
@@ -478,12 +510,12 @@ export default function CakeScene({ frame = "hero", interactive = false, blown =
       {failed && (
         <div className="cake-fallback" role="img" aria-label="Gâteau d'anniversaire">
           <svg viewBox="0 0 64 64" width="108" height="108" aria-hidden="true">
-            <rect x="12" y="34" width="40" height="16" rx="4" fill="#f5c2d1" stroke="#b84b70" strokeWidth="2" />
-            <rect x="18" y="22" width="28" height="12" rx="3" fill="#fff9f7" stroke="#b84b70" strokeWidth="2" />
-            <path d="M26 22v-7M32 22v-7M38 22v-7" stroke="#b84b70" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="26" cy="12" r="2" fill="#c9185b" />
-            <circle cx="32" cy="12" r="2" fill="#c9185b" />
-            <circle cx="38" cy="12" r="2" fill="#c9185b" />
+            <rect x="12" y="34" width="40" height="16" rx="4" fill="#f5c2d1" stroke="var(--rose)" strokeWidth="2" />
+            <rect x="18" y="22" width="28" height="12" rx="3" fill="#fff9f7" stroke="var(--rose)" strokeWidth="2" />
+            <path d="M26 22v-7M32 22v-7M38 22v-7" stroke="var(--rose)" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="26" cy="12" r="2" fill="var(--accent)" />
+            <circle cx="32" cy="12" r="2" fill="var(--accent)" />
+            <circle cx="38" cy="12" r="2" fill="var(--accent)" />
           </svg>
         </div>
       )}
