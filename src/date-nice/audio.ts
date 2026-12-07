@@ -22,6 +22,10 @@ export class AmbienceEngine {
   private musicTimer: number | null = null;
   private gullTimer: number | null = null;
   private muted = false;
+  /** Declencheur de reprise du contexte pose sur le premier geste. */
+  private gestureResume: (() => void) | null = null;
+  /** Noeuds sources persistants, arretes explicitement au `dispose()`. */
+  private sources: AudioScheduledSourceNode[] = [];
 
   get isStarted(): boolean {
     return this.started;
@@ -33,14 +37,28 @@ export class AmbienceEngine {
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    const ctx = new Ctor();
+    let ctx: AudioContext;
+    try {
+      ctx = new Ctor();
+    } catch {
+      // Navigateur qui refuse la creation hors geste utilisateur : on reste
+      // silencieux plutot que de casser le montage du jeu.
+      return;
+    }
     this.ctx = ctx;
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
       } catch {
-        /* ignore */
+        /* ignore : le contexte reprendra au prochain geste */
       }
+    }
+
+    // Certains navigateurs (Safari, Chrome en economie d'energie) laissent le
+    // contexte `suspended` malgre `resume()` : on branche alors un declencheur
+    // sur le premier geste pour ne pas rester muet toute la partie.
+    if (ctx.state !== "running") {
+      this.armResumeOnGesture(ctx);
     }
 
     const master = ctx.createGain();
@@ -68,6 +86,30 @@ export class AmbienceEngine {
     this.started = true;
     this.scheduleGulls();
     this.scheduleMusic();
+  }
+
+  /**
+   * Reprend le contexte au premier geste utilisateur.
+   * Les ecouteurs sont poses en `once` et retires au `dispose()`.
+   */
+  private armResumeOnGesture(ctx: AudioContext): void {
+    const resume = () => {
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      this.detachGestureResume();
+    };
+    this.gestureResume = resume;
+    window.addEventListener("pointerdown", resume, { once: true });
+    window.addEventListener("keydown", resume, { once: true });
+    window.addEventListener("touchstart", resume, { once: true });
+  }
+
+  private detachGestureResume(): void {
+    const resume = this.gestureResume;
+    if (!resume) return;
+    window.removeEventListener("pointerdown", resume);
+    window.removeEventListener("keydown", resume);
+    window.removeEventListener("touchstart", resume);
+    this.gestureResume = null;
   }
 
   private makeNoise(ctx: AudioContext, seconds: number): AudioBuffer {
@@ -107,10 +149,12 @@ export class AmbienceEngine {
     lfo.connect(lfoGain);
     lfoGain.connect(gain.gain);
     lfo.start();
+    this.sources.push(lfo);
 
     src.connect(lp);
     lp.connect(gain);
     src.start();
+    this.sources.push(src);
 
     this.layers.set("waves", { gain, target: 0.5 });
   }
@@ -133,6 +177,7 @@ export class AmbienceEngine {
     src.connect(bp);
     bp.connect(gain);
     src.start();
+    this.sources.push(src);
 
     // Clapotis metallique : cordes qui tintent.
     const clink = ctx.createOscillator();
@@ -143,6 +188,7 @@ export class AmbienceEngine {
     clink.connect(clinkGain);
     clinkGain.connect(master);
     clink.start();
+    this.sources.push(clink);
 
     const clinkLfo = ctx.createOscillator();
     clinkLfo.frequency.value = 0.23;
@@ -151,6 +197,7 @@ export class AmbienceEngine {
     clinkLfo.connect(clinkLfoGain);
     clinkLfoGain.connect(clinkGain.gain);
     clinkLfo.start();
+    this.sources.push(clinkLfo);
 
     this.layers.set("port", { gain, target: 0.0 });
     this.layers.set("portClink", { gain: clinkGain, target: 0.0 });
@@ -181,6 +228,7 @@ export class AmbienceEngine {
     f1.connect(gain);
     f2.connect(gain);
     src.start();
+    this.sources.push(src);
 
     // Modulation : brouhaha qui monte et descend.
     const lfo = ctx.createOscillator();
@@ -190,6 +238,7 @@ export class AmbienceEngine {
     lfo.connect(lfoGain);
     lfoGain.connect(gain.gain);
     lfo.start();
+    this.sources.push(lfo);
 
     this.layers.set("crowd", { gain, target: 0.0 });
   }
@@ -211,6 +260,7 @@ export class AmbienceEngine {
     src.connect(hp);
     hp.connect(gain);
     src.start();
+    this.sources.push(src);
 
     this.layers.set("wind", { gain, target: 0.0 });
   }
@@ -279,6 +329,7 @@ export class AmbienceEngine {
       osc.connect(g);
       g.connect(padGain);
       osc.start();
+      this.sources.push(osc);
     }
     this.layers.set("musicPad", { gain: padGain, target: 0.0 });
 
@@ -427,15 +478,47 @@ export class AmbienceEngine {
 
   dispose(): void {
     this.started = false;
+    this.detachGestureResume();
     if (this.gullTimer !== null) window.clearTimeout(this.gullTimer);
     if (this.musicTimer !== null) window.clearTimeout(this.musicTimer);
     this.gullTimer = null;
     this.musicTimer = null;
+    // Arret explicite des sources persistantes : `ctx.close()` coupe le son
+    // mais laisse les oscillateurs/buffers references par le graphe, ce qui
+    // retenait le contexte en memoire a chaque remontage du fragment.
+    for (const src of this.sources) {
+      try {
+        src.stop();
+      } catch {
+        /* deja arrete */
+      }
+      try {
+        src.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.sources = [];
+    for (const layer of this.layers.values()) {
+      try {
+        layer.gain.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (this.master) {
+      try {
+        this.master.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
     if (this.ctx) {
-      void this.ctx.close();
+      void this.ctx.close().catch(() => {});
       this.ctx = null;
     }
     this.layers.clear();
     this.master = null;
+    this.noiseBuffer = null;
   }
 }

@@ -4,8 +4,6 @@ import { AmbienceEngine } from "./audio";
 import { createInitialState, gameStore } from "./store";
 import {
   DIALOGUES,
-  FREE_TALK,
-  IDLE_LINES,
   OBJECTIVES,
   POI_BY_ID,
   DAY_START_MINUTES,
@@ -19,8 +17,8 @@ import { StoryPanel } from "./StoryPanel";
 import { AlbumPanel } from "./AlbumPanel";
 import { EndingPanel } from "./EndingPanel";
 import { ActivityPanel } from "./ActivityPanel";
+import { TouchControls } from "./TouchControls";
 import {
-  ACTIVITIES,
   activityForPoi,
   availableActivities,
   buildFreeTalkScript,
@@ -49,6 +47,7 @@ import "./date-nice.css";
 import "./story-panels.css";
 import "./album-ending.css";
 import "./activity.css";
+import "./touch-controls.css";
 
 /**
  * Fragment « Cléa — Un soir à Nice ».
@@ -132,6 +131,18 @@ export function DateNicePage({
   const [activity, setActivity] = useState<ActivityId | null>(null);
   /** Derniere replique ambiante servie (evite les repetitions). */
   const lastIdleLineRef = useRef<string | null>(null);
+  /**
+   * Miroirs synchrones de `storyOpen` / `activity`.
+   *
+   * `resumeEngine` est memoise sans dependance et sert de point de sortie
+   * commun a tous les panneaux : il doit connaitre l'etat courant des UI
+   * bloquantes pour ne pas re-verrouiller le pointeur par-dessus un panneau
+   * encore ouvert (bug du crosshair qui restait actif derriere la modale).
+   */
+  const storyOpenRef = useRef(false);
+  const activityRef = useRef<ActivityId | null>(null);
+  storyOpenRef.current = storyOpen;
+  activityRef.current = activity;
 
   /* --- Abonnement au store ---------------------------------------- */
   useEffect(() => {
@@ -260,7 +271,14 @@ export function DateNicePage({
       engine.setPaused(false);
 
       // Capture souris : doit rester dans le geste utilisateur (avant tout await).
-      engine.requestPointerLock();
+      // Sauf si une decision d'acte est deja en attente (c'est le cas a 09:00) :
+      // le panneau de choix s'ouvre aussitot et la souris doit rester libre.
+      if (nextBeat(gameStore.state)) {
+        engine.setPointerLockEnabled(false);
+      } else {
+        engine.setPointerLockEnabled(true);
+        engine.requestPointerLock();
+      }
 
       // L'audio ne peut demarrer qu'apres un geste utilisateur.
       const ambience = ambienceRef.current;
@@ -283,6 +301,7 @@ export function DateNicePage({
     engine?.setExpression(gameStore.state.cleaExpression);
     engine?.setCleaTalking(true);
     engine?.setPaused(true);
+    engine?.setPointerLockEnabled(false);
     gameStore.patch({ dialogueOpen: true });
     setDialogue(script);
   }, []);
@@ -292,6 +311,7 @@ export function DateNicePage({
     engine?.setExpression(gameStore.state.cleaExpression);
     engine?.setCleaTalking(true);
     engine?.setPaused(true);
+    engine?.setPointerLockEnabled(false);
     gameStore.patch({ dialogueOpen: true });
 
     // Dialogue contextuel : quartier courant + repas de midi + heure + objets,
@@ -307,7 +327,7 @@ export function DateNicePage({
   const openActivity = useCallback((id: ActivityId) => {
     const engine = engineRef.current;
     engine?.setPaused(true);
-    engine?.exitPointerLock();
+    engine?.setPointerLockEnabled(false);
     gameStore.patch({ dialogueOpen: false });
     setDialogue(null);
     setActivity(id);
@@ -369,12 +389,16 @@ export function DateNicePage({
     if (!engine) return;
     const s = gameStore.state;
     if (s.dialogueOpen || s.bigMapOpen || s.albumOpen || s.paused || s.ending) return;
+    // Une decision d'acte ou un mini-jeu encore ouvert garde la souris libre.
+    if (storyOpenRef.current || activityRef.current) return;
     engine.setPaused(false);
+    engine.setPointerLockEnabled(true);
     engine.requestPointerLock();
   }, []);
 
   const closeActivity = useCallback(() => {
     setActivity(null);
+    activityRef.current = null;
     resumeEngine();
   }, [resumeEngine]);
 
@@ -400,8 +424,10 @@ export function DateNicePage({
           gameStore.patch({ dialogueOpen: false });
           setStoryDismissed(null);
           setStoryOpen(true);
+          storyOpenRef.current = true;
           engine?.setCleaTalking(false);
           engine?.setPaused(true);
+          engine?.setPointerLockEnabled(false);
           return;
         }
         const poiScript = DIALOGUES[choice.next];
@@ -519,10 +545,14 @@ export function DateNicePage({
       }
       gameStore.patch(patch);
 
-      // Saute au début de l'acte suivant : pas de temps mort entre deux décisions.
-      // setClock recalcule phase / tenue / acte (sinon le HUD restait bloque).
+      // Le choix ne porte QUE sur le créneau en cours : l'horloge n'avance que
+      // des minutes consommées par l'option, bornées à la fin de l'acte. On ne
+      // saute plus au début de l'acte suivant (cela enchaînait tous les choix
+      // de la journée d'un bloc). `setClock` recalcule phase / tenue / acte.
       if (pendingBeat) {
-        gameStore.setClock(clockAfterBeat(pendingBeat, gameStore.state.clockMinutes));
+        gameStore.setClock(
+          clockAfterBeat(pendingBeat, gameStore.state.clockMinutes, before.clockMinutes)
+        );
       }
 
       // Photo polaroid automatique sur les moments clés.
@@ -538,6 +568,8 @@ export function DateNicePage({
       gameStore.toast(`Cléa : ${option.reply}`);
       ambienceRef.current?.chime();
       setStoryOpen(false);
+      // Miroir synchrone : `resumeEngine` lit la ref, pas le state React.
+      storyOpenRef.current = false;
       setStoryDismissed(null);
 
       // Le beat porte une activite : on enchaine sur le mini-jeu.
@@ -546,8 +578,9 @@ export function DateNicePage({
         return;
       }
 
-      // Si un autre beat est deja disponible, le panneau suivant s'ouvre
-      // immediatement : on laisse alors le moteur en pause.
+      // Le créneau est joué : on rend la main au joueur. Le panneau suivant ne
+      // s'ouvrira que lorsque l'horloge atteindra l'acte suivant (voir
+      // `clockAfterBeat`), et non plus dans la foulee.
       if (!nextBeat(gameStore.state)) resumeEngine();
     },
     [pendingBeat, resumeEngine, openActivity]
@@ -561,7 +594,9 @@ export function DateNicePage({
     if (state.dialogueOpen || state.bigMapOpen || state.albumOpen || activity) return;
     setStoryOpen(true);
     engineRef.current?.setPaused(true);
-    engineRef.current?.exitPointerLock();
+    // Souris libre tant que le panneau de choix est ouvert (et pas seulement
+    // deverrouillee une fois : sinon un clic sur le canvas la recapturait).
+    engineRef.current?.setPointerLockEnabled(false);
   }, [
     pendingBeat,
     state.started,
@@ -621,11 +656,12 @@ export function DateNicePage({
     const ending = computeEnding(gameStore.state);
     gameStore.patch({ ending });
     engineRef.current?.setPaused(true);
-    engineRef.current?.exitPointerLock();
+    engineRef.current?.setPointerLockEnabled(false);
   }, [state.started, state.clockMinutes]);
 
   const closeStory = useCallback(() => {
     setStoryOpen(false);
+    storyOpenRef.current = false;
     setStoryDismissed(pendingBeat?.id ?? null);
     resumeEngine();
   }, [pendingBeat, resumeEngine]);
@@ -647,9 +683,12 @@ export function DateNicePage({
       engine.setExpression("sourire");
       engine.setCleaTalking(false);
       engine.setPaused(false);
-      engine.requestPointerLock();
+      // 09:00 : la decision du premier acte est en attente, donc le panneau
+      // s'ouvre tout de suite et la souris doit rester libre.
+      engine.setPointerLockEnabled(false);
     }
     setStoryOpen(false);
+    storyOpenRef.current = false;
     setStoryDismissed(null);
     setHasSave(false);
   }, []);
@@ -658,13 +697,14 @@ export function DateNicePage({
   const handleInteract = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const poi = engine.getCurrentPoi();
-    if (poi) {
-      openDialogueFor(poi);
+    // On passe par le moteur : il resout le POI courant et dispatche vers
+    // `onInteract` (meme chemin que la touche E et le clic dans le jeu).
+    if (engine.getCurrentPoi()) {
+      engine.interact();
       return;
     }
     gameStore.toast("Rien à proximité. Suis les marqueurs dorés.");
-  }, [openDialogueFor]);
+  }, []);
 
   /**
    * Déclenche directement l'activité du POI courant (touche A / bouton HUD).
@@ -702,8 +742,8 @@ export function DateNicePage({
     const paused = !gameStore.state.paused;
     gameStore.patch({ paused });
     engine.setPaused(paused);
-    if (paused) engine.exitPointerLock();
-    else engine.requestPointerLock();
+    engine.setPointerLockEnabled(!paused);
+    if (!paused) engine.requestPointerLock();
   }, []);
 
   const handleMute = useCallback(() => {
@@ -716,7 +756,7 @@ export function DateNicePage({
   const handleOpenMap = useCallback(() => {
     const engine = engineRef.current;
     engine?.setPaused(true);
-    engine?.exitPointerLock();
+    engine?.setPointerLockEnabled(false);
     gameStore.patch({ bigMapOpen: true });
   }, []);
 
@@ -739,7 +779,7 @@ export function DateNicePage({
     const engine = engineRef.current;
     if (open) {
       engine?.setPaused(true);
-      engine?.exitPointerLock();
+      engine?.setPointerLockEnabled(false);
     } else {
       resumeEngine();
     }
@@ -752,8 +792,9 @@ export function DateNicePage({
     }
     setStoryDismissed(null);
     setStoryOpen(true);
+    storyOpenRef.current = true;
     engineRef.current?.setPaused(true);
-    engineRef.current?.exitPointerLock();
+    engineRef.current?.setPointerLockEnabled(false);
   }, [pendingBeat]);
 
   /* --- Raccourcis clavier globaux --------------------------------- */
@@ -880,9 +921,43 @@ export function DateNicePage({
         />
       )}
 
-      {/* Viseur central */}
-      {!showIntro && !dialogue && !state.bigMapOpen && !storyOpen && !state.ending && !error && (
-        <div className="dn-crosshair" aria-hidden="true" />
+      {/* Viseur central — masque des qu'une UI de choix est ouverte, sinon il
+          reste affiche par-dessus la modale et laisse croire que la souris
+          est encore capturee par le jeu. */}
+      {!showIntro &&
+        !dialogue &&
+        !activity &&
+        !state.bigMapOpen &&
+        !state.albumOpen &&
+        !storyOpen &&
+        !state.paused &&
+        !state.ending &&
+        !error && <div className="dn-crosshair" aria-hidden="true" />}
+
+      {/* Contrôles tactiles (mobile) : joystick + actions */}
+      {!error && ready && !showIntro && (
+        <TouchControls
+          hidden={
+            !!dialogue ||
+            !!activity ||
+            state.bigMapOpen ||
+            state.albumOpen ||
+            storyOpen ||
+            !!state.ending ||
+            state.paused
+          }
+          onMove={(dx, dy) => engineRef.current?.setMoveInput(dx, dy)}
+          onSprint={(active) => engineRef.current?.setSprint(active)}
+          onInteract={handleInteract}
+          onRecall={() => {
+            const engine = engineRef.current;
+            if (!engine) return;
+            engine.recallClea();
+            gameStore.toast("Cléa te rejoint.");
+          }}
+          onTalk={openFreeTalk}
+          onActivity={handleActivity}
+        />
       )}
 
       {/* Ecran d'accueil */}
@@ -998,7 +1073,7 @@ export function DateNicePage({
       )}
 
       {/* Pause */}
-      {state.paused && !dialogue && !state.bigMapOpen && !state.albumOpen && !storyOpen && !state.ending && !showIntro && (
+      {state.paused && !dialogue && !activity && !state.bigMapOpen && !state.albumOpen && !storyOpen && !state.ending && !showIntro && (
         <div className="dn-modal" role="dialog" aria-label="Pause">
           <div className="dn-modal__panel dn-pause">
             <h2>Pause</h2>

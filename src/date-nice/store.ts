@@ -73,6 +73,68 @@ function clamp(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
 }
 
+/** Nombre fini, sinon la valeur de repli. */
+function num(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+/**
+ * Assainit un etat charge depuis localStorage.
+ *
+ * Une sauvegarde corrompue (ou ecrite par une version anterieure) pouvait
+ * contenir des jauges negatives, un `visited` non-tableau, ou une horloge
+ * hors de la journee : le HUD affichait alors des barres a -40 % et
+ * `nextBeat` ne trouvait plus aucun acte (softlock).
+ */
+function sanitizeState(s: GameState): GameState {
+  const clock = clamp(num(s.clockMinutes, DAY_START_MINUTES), DAY_START_MINUTES, DAY_END_MINUTES);
+  return {
+    ...s,
+    clockMinutes: clock,
+    phase: phaseForMinutes(clock),
+    cleaOutfit: outfitForMinutes(clock),
+    act: actForMinutes(clock),
+    affinity: clamp(num(s.affinity, 20), 0, 100),
+    romance: clamp(num(s.romance, 10), 0, 100),
+    complicity: clamp(num(s.complicity, 15), 0, 100),
+    energy: clamp(num(s.energy, 100), 0, 100),
+    hunger: clamp(num(s.hunger, 70), 0, 100),
+    budget: clamp(num(s.budget, 120), 0, 999),
+    souvenirs: Math.max(0, num(s.souvenirs, 0)),
+    quizScore: clamp(num(s.quizScore, 0), 0, 3),
+    visited: Array.isArray(s.visited) ? s.visited.filter((v) => typeof v === "string") : [],
+    photos: Array.isArray(s.photos) ? s.photos.filter((p) => p && typeof p.id === "string") : [],
+    flags: s.flags && typeof s.flags === "object" ? s.flags : {},
+    objectiveIndex: clamp(num(s.objectiveIndex, 0), 0, OBJECTIVES.length),
+    // Un panneau ne doit jamais rester ouvert apres un rechargement.
+    dialogueOpen: false,
+    bigMapOpen: false,
+    albumOpen: false,
+    toast: null,
+  };
+}
+
+/** Coordonnees de sauvegarde : NaN / hors monde -> position de depart. */
+function sanitizePlayer(p: PlayerSnapshot | undefined): PlayerSnapshot {
+  const ok = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  if (!p || !ok(p.x) || !ok(p.z)) {
+    return { x: 330, y: 0, z: 240, yaw: -Math.PI / 2, pitch: -0.04 };
+  }
+  return {
+    x: p.x,
+    y: ok(p.y) ? p.y : 0,
+    z: p.z,
+    yaw: ok(p.yaw) ? p.yaw : 0,
+    pitch: clamp(ok(p.pitch) ? p.pitch : 0, -1.35, 1.35),
+  };
+}
+
+function sanitizeClea(c: CleaSnapshot | undefined): CleaSnapshot {
+  const ok = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  if (!c || !ok(c.x) || !ok(c.z)) return { x: 328, z: 238 };
+  return { x: c.x, z: c.z };
+}
+
 export class GameStore {
   state: GameState = createInitialState();
   private listeners = new Set<() => void>();
@@ -233,10 +295,20 @@ export class GameStore {
         window.localStorage.removeItem(SAVE_KEY);
         return null;
       }
-      // Fusionne avec l'etat initial pour tolerer les champs manquants.
-      this.state = { ...createInitialState(), ...parsed.state, toast: null };
+      // Fusionne avec l'etat initial pour tolerer les champs manquants, puis
+      // assainit : une sauvegarde ecrite a la main (ou par une version
+      // anterieure) pouvait contenir des jauges hors bornes, un tableau
+      // `visited` absent, ou des coordonnees NaN qui teleportaient le joueur
+      // hors du monde.
+      const merged = { ...createInitialState(), ...parsed.state, toast: null };
+      this.state = sanitizeState(merged);
       this.emit();
-      return parsed;
+      return {
+        ...parsed,
+        state: this.state,
+        player: sanitizePlayer(parsed.player),
+        clea: sanitizeClea(parsed.clea),
+      };
     } catch {
       try {
         window.localStorage.removeItem(SAVE_KEY);

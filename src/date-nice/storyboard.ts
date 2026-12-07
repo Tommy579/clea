@@ -301,16 +301,6 @@ const DINNER_BEAT: Beat = {
 /*  Dénouement                                                         */
 /* ------------------------------------------------------------------ */
 
-const ENDING_BEAT: Beat = {
-  id: "beat-ending",
-  act: "acte6",
-  kind: "ending",
-  title: "23:00 — Le dénouement",
-  prompt: "La journée se referme. Il est temps de savoir ce qu'elle a laissé.",
-  doneFlag: "beat-ending",
-  options: [],
-};
-
 export const BEATS: Beat[] = [
   MORNING_BEAT,
   BRANCH_BEAT,
@@ -375,14 +365,24 @@ export function isClockHeldByBeat(state: GameState): boolean {
 }
 
 /**
- * Horloge à atteindre après la résolution d'un beat : on saute au début de
- * l'acte suivant pour éviter les temps morts entre deux décisions.
+ * Horloge à atteindre après la résolution d'un beat.
+ *
+ * On ne saute PLUS au début de l'acte suivant : c'était ce qui faisait
+ * « choisir toute la journée d'un coup ». Le choix ne porte que sur le
+ * créneau en cours — l'horloge n'avance que des minutes réellement
+ * consommées par l'option, et reste bornée à la fin de l'acte courant pour
+ * que la décision suivante ne s'ouvre pas dans la foulée : le joueur joue
+ * son créneau, puis la décision suivante apparaît quand l'heure arrive.
+ *
+ * `before` = horloge juste avant l'application des deltas : on ne recule
+ * jamais avant l'heure du choix (sinon le HUD afficherait le temps à
+ * l'envers quand l'option déborde de la fenêtre de l'acte).
  */
-export function clockAfterBeat(beat: Beat, current: number): number {
-  const idx = BEATS.findIndex((b) => b.id === beat.id);
-  const next = BEATS[idx + 1];
-  if (!next) return Math.max(current, 20 * 60);
-  return Math.max(current, ACT_START[next.act]);
+export function clockAfterBeat(beat: Beat, current: number, before: number): number {
+  const act = ACTS.find((a) => a.id === beat.act);
+  if (!act) return current;
+  const ceiling = act.endMinutes - 1;
+  return Math.max(before, Math.min(current, ceiling));
 }
 
 /**

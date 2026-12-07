@@ -97,12 +97,25 @@ export class NiceEngine {
   private player: PlayerState = { x: 322, y: 0, z: 268, yaw: Math.PI, pitch: 0 };
   private velocityY = 0;
   private onGround = true;
+  /** Etat precedent de la touche saut (front montant). */
+  private jumpLatch = false;
   private keys = new Set<string>();
   private pointerLocked = false;
+  /** Faux tant qu'une UI bloquante est ouverte : la souris reste libre. */
+  private pointerLockEnabled = true;
   private dragMode = false;
   private dragging = false;
   private lastPointer = { x: 0, y: 0 };
   private touchLook = { active: false, id: -1, x: 0, y: 0 };
+  /**
+   * Entree de deplacement virtuelle (joystick tactile).
+   * `dx` = axe lateral (droite positif), `dy` = axe avant (avant positif),
+   * chacun dans [-1, 1]. Elle s'additionne au clavier : le doigt gauche peut
+   * pousser le joystick pendant que le doigt droit tourne la camera.
+   */
+  private moveInput = { dx: 0, dy: 0 };
+  /** Course tactile (bouton dedie) : equivalente a Maj au clavier. */
+  private touchSprint = false;
 
   /* --- Cléa --- */
   private cleaPos = new THREE.Vector3(320, 0, 264);
@@ -113,6 +126,8 @@ export class NiceEngine {
   private cleaOutfit: "jour" | "soir" | "nuit" = "jour";
   private cleaLookAtPlayer = false;
   private cleaPauseTimer = 0;
+  /** Temps passe sans progresser vers sa cible (detection de blocage). */
+  private cleaStuckTimer = 0;
 
   /* --- Etat de jeu --- */
   private clockMinutes = 9 * 60;
@@ -269,11 +284,17 @@ export class NiceEngine {
   }
 
   setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
     this.paused = paused;
-    if (!paused) {
-      // Purge le delta accumule pendant la pause.
-      this.timer.update();
-      this.timer.getDelta();
+    if (paused) {
+      this.keys.clear();
+      this.dragging = false;
+      this.jumpLatch = false;
+    } else {
+      // Purge le delta accumule pendant la pause : sans `reset()`, le premier
+      // `getDelta()` au retour valait toute la duree de la pause (clamp a 50 ms
+      // par la boucle, mais l'horloge de jeu sautait quand meme d'un cran).
+      this.timer.reset();
     }
   }
 
@@ -288,15 +309,28 @@ export class NiceEngine {
       if (anchor.__niceEngine === this) delete anchor.__niceEngine;
     }
     this.world.dispose();
+    // Le ciel a sa propre geometrie/materiau (hors `world`) : sans ce
+    // `dispose()`, chaque montage du fragment laissait fuir un shader.
+    this.sky.mesh.geometry.dispose();
+    const skyMat = this.sky.mesh.material;
+    if (Array.isArray(skyMat)) skyMat.forEach((m) => m.dispose());
+    else skyMat.dispose();
     this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry?.dispose();
-        const mat = obj.material;
-        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-        else mat?.dispose();
-      }
+      // Mesh, Points, Line, Sprite : tous portent une geometrie et un materiau.
+      const anyObj = obj as unknown as {
+        geometry?: THREE.BufferGeometry;
+        material?: THREE.Material | THREE.Material[];
+      };
+      anyObj.geometry?.dispose();
+      const mat = anyObj.material;
+      if (Array.isArray(mat)) mat.forEach((m) => disposeMaterial(m));
+      else if (mat) disposeMaterial(mat);
     });
+    this.scene.clear();
     this.renderer.dispose();
+    // Force la liberation du contexte WebGL : sans `forceContextLoss`, les
+    // navigateurs plafonnent a ~16 contextes et le jeu refusait de redemarrer.
+    this.renderer.forceContextLoss?.();
   }
 
   /* ---------------------------------------------------------------- */
@@ -354,6 +388,21 @@ export class NiceEngine {
   sendCleaTo(x: number, z: number): void {
     this.cleaTarget.set(x, heightAt(x, z), z);
     this.cleaPauseTimer = 0;
+  }
+
+  /**
+   * Entree de deplacement virtuelle (joystick tactile).
+   * `dx` = axe lateral (droite positif), `dy` = axe avant (avant positif),
+   * chacun dans [-1, 1]. Elle s'additionne au clavier.
+   */
+  setMoveInput(dx: number, dy: number): void {
+    this.moveInput.dx = Math.max(-1, Math.min(1, dx));
+    this.moveInput.dy = Math.max(-1, Math.min(1, dy));
+  }
+
+  /** Course tactile (bouton dedie), equivalente a Maj au clavier. */
+  setSprint(active: boolean): void {
+    this.touchSprint = active;
   }
 
   /** Recentre Cléa a cote du joueur. */
@@ -425,8 +474,23 @@ export class NiceEngine {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Autorise ou interdit la capture du pointeur.
+   *
+   * Tant qu'une UI de choix (panneau d'acte, dialogue, mini-jeu, carte,
+   * album, pause, ecran d'accueil) est ouverte, la souris doit rester libre :
+   * on coupe la capture et `requestPointerLock()` devient un no-op, sinon le
+   * moindre clic sur le canvas re-verrouillait le curseur par-dessus la
+   * modale et rendait les boutons incliquables.
+   */
+  setPointerLockEnabled(enabled: boolean): void {
+    this.pointerLockEnabled = enabled;
+    if (!enabled) this.exitPointerLock();
+  }
+
   requestPointerLock(): void {
     if (this.dragMode) return;
+    if (!this.pointerLockEnabled) return;
     const el = this.canvas;
     if (document.pointerLockElement === el) return;
     try {
@@ -454,12 +518,32 @@ export class NiceEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+    if (this.paused) return;
     this.keys.add(e.code);
     if (e.code === "Space") e.preventDefault();
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys.delete(e.code);
+  };
+
+  /**
+   * Perte de focus (alt-tab, changement d'onglet, clic hors fenetre) : les
+   * `keyup` ne sont jamais recus, donc les touches restaient « collees » dans
+   * le Set et le joueur continuait d'avancer tout seul au retour. On purge.
+   */
+  private onBlur = () => {
+    this.keys.clear();
+    this.dragging = false;
+    this.jumpLatch = false;
+    this.touchLook = { active: false, id: -1, x: 0, y: 0 };
+    this.moveInput.dx = 0;
+    this.moveInput.dy = 0;
+    this.touchSprint = false;
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) this.onBlur();
   };
 
   private onPointerLockChange = () => {
@@ -495,9 +579,14 @@ export class NiceEngine {
   };
 
   private onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length === 1) {
-      const t = e.touches[0];
+    // Suivi par identifiant : le doigt pose sur le joystick (autre element DOM)
+    // ne doit pas empecher le doigt droit de faire tourner la camera. On prend
+    // donc le premier doigt non deja suivi, quel que soit le nombre total.
+    if (this.touchLook.active) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
       this.touchLook = { active: true, id: t.identifier, x: t.clientX, y: t.clientY };
+      break;
     }
   };
 
@@ -516,8 +605,16 @@ export class NiceEngine {
     }
   };
 
-  private onTouchEnd = () => {
-    this.touchLook.active = false;
+  private onTouchEnd = (e: TouchEvent) => {
+    if (!this.touchLook.active) return;
+    // On ne relache que si c'est bien le doigt suivi qui s'est leve.
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === this.touchLook.id) {
+        this.touchLook.active = false;
+        this.touchLook.id = -1;
+        break;
+      }
+    }
   };
 
   private onResize = () => this.resize();
@@ -538,6 +635,8 @@ export class NiceEngine {
     this.canvas.addEventListener("touchend", this.onTouchEnd);
     window.addEventListener("resize", this.onResize);
     this.canvas.addEventListener("contextmenu", this.onContextMenu);
+    window.addEventListener("blur", this.onBlur);
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
   private unbindEvents(): void {
@@ -552,9 +651,12 @@ export class NiceEngine {
     this.canvas.removeEventListener("touchend", this.onTouchEnd);
     window.removeEventListener("resize", this.onResize);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+    window.removeEventListener("blur", this.onBlur);
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
 
   private applyLook(dx: number, dy: number): void {
+    if (this.paused) return;
     this.player.yaw -= dx;
     this.player.pitch = THREE.MathUtils.clamp(this.player.pitch - dy, -1.35, 1.35);
   }
@@ -610,18 +712,21 @@ export class NiceEngine {
       (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) -
       (k.has("KeyA") || k.has("ArrowLeft") || k.has("KeyQ") ? 1 : 0);
 
-    const sprint = k.has("ShiftLeft") || k.has("ShiftRight");
+    const sprint = k.has("ShiftLeft") || k.has("ShiftRight") || this.touchSprint;
     const speed = sprint ? SPRINT_SPEED : WALK_SPEED;
 
     // Direction dans le plan horizontal, relative au lacet.
     const sin = Math.sin(this.player.yaw);
     const cos = Math.cos(this.player.yaw);
+    // Clavier + joystick tactile : les deux sources s'additionnent.
+    const joyForward = this.moveInput.dy;
+    const joyStrafe = this.moveInput.dx;
     let dx = 0;
     let dz = 0;
-    if (forward !== 0 || strafe !== 0) {
+    if (forward !== 0 || strafe !== 0 || joyForward !== 0 || joyStrafe !== 0) {
       // Avant = -Z local.
-      dx = -sin * forward + cos * strafe;
-      dz = -cos * forward - sin * strafe;
+      dx = -sin * forward + cos * strafe - sin * joyForward + cos * joyStrafe;
+      dz = -cos * forward - sin * strafe - cos * joyForward - sin * joyStrafe;
       const len = Math.hypot(dx, dz);
       if (len > 0) {
         dx /= len;
@@ -649,12 +754,14 @@ export class NiceEngine {
       this.player.z = tryZ;
     }
 
-    // Saut & gravite.
+    // Saut & gravite (front montant : maintenir Espace ne fait plus rebondir).
     const groundY = heightAt(this.player.x, this.player.z);
-    if (k.has("Space") && this.onGround) {
+    const spaceHeld = k.has("Space");
+    if (spaceHeld && !this.jumpLatch && this.onGround) {
       this.velocityY = JUMP_VELOCITY;
       this.onGround = false;
     }
+    this.jumpLatch = spaceHeld;
 
     this.velocityY -= GRAVITY * dt;
     this.player.y += this.velocityY * dt;
@@ -666,7 +773,9 @@ export class NiceEngine {
     }
 
     // Bruit de pas.
-    const moving = (forward !== 0 || strafe !== 0) && this.onGround;
+    const moving =
+      (forward !== 0 || strafe !== 0 || joyForward !== 0 || joyStrafe !== 0) &&
+      this.onGround;
     if (moving) {
       this.stepTimer -= dt;
       if (this.stepTimer <= 0) {
@@ -717,12 +826,14 @@ export class NiceEngine {
 
       // Evite les obstacles : si bloque, tente un glissement lateral.
       const feetY = this.cleaPos.y;
+      let moved = false;
       if (
         isWalkable(nx, nz) &&
         !this.collision.hits(nx, nz, CLEA_RADIUS, feetY)
       ) {
         this.cleaPos.x = nx;
         this.cleaPos.z = nz;
+        moved = true;
       } else {
         const perpX = -toGoal.z;
         const perpZ = toGoal.x;
@@ -731,6 +842,7 @@ export class NiceEngine {
         if (isWalkable(sx, sz) && !this.collision.hits(sx, sz, CLEA_RADIUS, feetY)) {
           this.cleaPos.x = sx;
           this.cleaPos.z = sz;
+          moved = true;
         } else {
           // Contourne par l'autre cote.
           const sx2 = this.cleaPos.x - perpX * step;
@@ -738,14 +850,35 @@ export class NiceEngine {
           if (isWalkable(sx2, sz2) && !this.collision.hits(sx2, sz2, CLEA_RADIUS, feetY)) {
             this.cleaPos.x = sx2;
             this.cleaPos.z = sz2;
+            moved = true;
           }
         }
       }
 
-      this.cleaSpeed = CLEA_SPEED;
-      this.cleaYaw = Math.atan2(toGoal.x, toGoal.z);
+      // Detection de blocage : si les trois directions echouent (coin de mur,
+      // cible dans l'eau), Cléa restait figee a distance pour toujours et le
+      // joueur la perdait definitivement. Apres 1,5 s on abandonne la cible
+      // explicite (elle revient vers le joueur) ; apres 4 s on la recentre.
+      if (moved) {
+        this.cleaStuckTimer = 0;
+      } else {
+        this.cleaStuckTimer += dt;
+        if (this.cleaStuckTimer > 1.5 && explicit) {
+          // Cible inatteignable : on la relache, elle reprendra sa place.
+          this.cleaTarget.copy(this.cleaPos);
+        }
+        if (this.cleaStuckTimer > 4) {
+          this.cleaStuckTimer = 0;
+          this.recallClea();
+        }
+      }
+
+      // L'animation de marche ne se declenche que si elle avance vraiment.
+      this.cleaSpeed = moved ? CLEA_SPEED : 0;
+      if (moved) this.cleaYaw = Math.atan2(toGoal.x, toGoal.z);
     } else {
       this.cleaSpeed = 0;
+      this.cleaStuckTimer = 0;
       // Regarde le joueur quand elle est arretee.
       const lookYaw = Math.atan2(px - this.cleaPos.x, pz - this.cleaPos.z);
       this.cleaYaw = lerpAngle(this.cleaYaw, lookYaw, 1 - Math.exp(-4 * dt));
@@ -1065,6 +1198,22 @@ function lerpAngle(a: number, b: number, t: number): number {
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   return a + diff * t;
+}
+
+/**
+ * Libere un materiau ET ses textures.
+ *
+ * `Material.dispose()` ne detruit pas les `Texture` qu'il reference : sans ce
+ * parcours, chaque montage/demontage du fragment laissait les CanvasTexture
+ * du sol, de l'eau et des props en memoire GPU.
+ */
+function disposeMaterial(mat: THREE.Material): void {
+  const anyMat = mat as unknown as Record<string, unknown>;
+  for (const key of Object.keys(anyMat)) {
+    const value = anyMat[key];
+    if (value instanceof THREE.Texture) value.dispose();
+  }
+  mat.dispose();
 }
 
 /**

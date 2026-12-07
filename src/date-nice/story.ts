@@ -2,7 +2,6 @@ import type {
   ActId,
   ActivityId,
   BranchId,
-  CleaExpression,
   DialogueChoice,
   DialogueScript,
   DinnerId,
