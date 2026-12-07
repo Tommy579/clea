@@ -145,7 +145,7 @@ export function mergeGroupByMaterial(root: THREE.Object3D): THREE.Mesh {
     for (const g of groups) {
       const mat = mats[g.materialIndex] ?? mats[0];
       if (!mat) continue;
-      const piece = sliceGeometry(geo, g.start, g.count);
+      const piece = sliceGeometry(geo, g.start ?? 0, g.count ?? total);
       piece.applyMatrix4(local);
       let list = buckets.get(mat);
       if (!list) {
@@ -263,10 +263,11 @@ export function instancePropsMulti(
 
   const byMaterial = new Map<number, THREE.BufferGeometry[]>();
   for (const g of groups) {
-    const piece = sliceGeometry(geo, g.start, g.count);
-    const list = byMaterial.get(g.materialIndex);
+    const piece = sliceGeometry(geo, g.start ?? 0, g.count ?? total);
+    const matIndex = g.materialIndex ?? 0;
+    const list = byMaterial.get(matIndex);
     if (list) list.push(piece);
-    else byMaterial.set(g.materialIndex, [piece]);
+    else byMaterial.set(matIndex, [piece]);
   }
 
   const out: THREE.InstancedMesh[] = [];
