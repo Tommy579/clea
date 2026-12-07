@@ -2,12 +2,16 @@ import type {
   ActId,
   ActivityId,
   BranchId,
+  CleaExpression,
+  DialogueChoice,
+  DialogueScript,
   DinnerId,
   EndingId,
   GameState,
   LunchId,
   MorningSpotId,
 } from "./types";
+import { FREE_TALK, IDLE_LINES } from "./data";
 
 /* ------------------------------------------------------------------ */
 /*  Actes                                                              */
@@ -698,7 +702,7 @@ const DISTRICT_TOPICS: Record<string, TalkTopic[]> = {
       id: "prom-anglais",
       label: "« Pourquoi « des Anglais » ? »",
       reply:
-        "Parce que ce sont eux qui l'ont payée, au XIXe. Ils venaient passer l'hiver ici et trouvaient la plage trop boueuse. Ils ont financé le plus belle promenade d'Europe par confort personnel.",
+        "Parce que ce sont eux qui l'ont payée, au XIXe. Ils venaient passer l'hiver ici et trouvaient la plage trop boueuse. Ils ont financé la plus belle promenade d'Europe par confort personnel.",
       expression: "rire",
       complicity: 5,
       affinity: 2,
@@ -940,6 +944,10 @@ export interface ActivityDef {
   title: string;
   intro: string;
   kind: "menu" | "quiz" | "choice" | "photo" | "toast";
+  /** Points d'interet qui declenchent l'activite (touche E). */
+  pois: string[];
+  /** Duree par defaut si l'activite n'est pas portee par un choix. */
+  minutes: number;
 }
 
 export const ACTIVITIES: Record<ActivityId, ActivityDef> = {
@@ -948,50 +956,167 @@ export const ACTIVITIES: Record<ActivityId, ActivityDef> = {
     title: "La carte du restaurant",
     intro: "Choisis les plats. Cléa lit la carte par-dessus ton épaule et commente tout.",
     kind: "menu",
+    pois: ["socca-saleya", "cours-saleya", "place-du-pin"],
+    minutes: 45,
   },
   glacier: {
     id: "glacier",
     title: "Chez Fenocchio — 90 parfums",
     intro: "Deux boules. Cléa te regarde choisir, un sourcil levé.",
     kind: "choice",
+    pois: ["fenocchio", "place-rossetti"],
+    minutes: 25,
   },
   "quiz-complicite": {
     id: "quiz-complicite",
     title: "Quiz de complicité",
     intro: "Trois questions. Cléa a déjà ses réponses. À toi de deviner juste.",
     kind: "quiz",
+    pois: ["banc-panoramique", "coulee-verte", "miroir-eau"],
+    minutes: 20,
   },
   "album-photo": {
     id: "album-photo",
     title: "Photo polaroid",
     intro: "Cadre, appuie, secoue la photo. Elle ira dans l'album.",
     kind: "photo",
+    pois: ["photographe-rue", "rauba-capeu", "belvedere-chateau", "chaises-bleues"],
+    minutes: 8,
   },
   cadeau: {
     id: "cadeau",
     title: "Offrir un cadeau",
     intro: "Choisis ce que tu lui offres. Chaque objet dit quelque chose de toi.",
     kind: "choice",
+    pois: ["fleuriste-saleya", "vendeur-souvenirs", "antiquaires"],
+    minutes: 12,
   },
   trinquer: {
     id: "trinquer",
     title: "Trinquer",
     intro: "Deux verres qui se touchent. Le bruit le plus ancien du monde.",
     kind: "toast",
+    pois: ["place-du-pin", "rue-bonaparte", "concert-place", "musicien-rue"],
+    minutes: 15,
   },
   jumelles: {
     id: "jumelles",
     title: "Jumelles d'observation",
     intro: "Regarde au loin : un voilier, un avion, un couple sur la jetée.",
     kind: "choice",
+    pois: ["jumelles-port", "jetee-port", "phare-lympia", "grue-historique"],
+    minutes: 10,
   },
   pointu: {
     id: "pointu",
     title: "Tour en pointu",
     intro: "Le patron du bateau te tend la barre. Cléa s'accroche et rit.",
     kind: "choice",
+    pois: ["pointus-nicois", "quai-lunel", "port-yachts", "quai-deux-emmanuel"],
+    minutes: 30,
   },
 };
+
+/** Activite associee a un point d'interet, ou `null`. */
+export function activityForPoi(poiId: string): ActivityId | null {
+  for (const def of Object.values(ACTIVITIES)) {
+    if (def.pois.includes(poiId)) return def.id;
+  }
+  return null;
+}
+
+export function activityDef(id: ActivityId): ActivityDef {
+  return ACTIVITIES[id];
+}
+
+/** Options du mini-jeu « tour en pointu ». */
+export const POINTU_OPTIONS: Array<{
+  name: string;
+  detail: string;
+  reaction: string;
+  expression: "rire" | "surprise" | "amoureuse" | "sourire" | "reveuse";
+  complicity?: number;
+  romance?: number;
+  affinity?: number;
+  energy?: number;
+}> = [
+  {
+    name: "Prendre la barre",
+    detail: "Le patron te laisse le gouvernail. Cléa s'accroche au bastingage.",
+    reaction: "« Tu tiens la barre comme si tu savais où tu vas. Moi je te suis quand même. »",
+    expression: "rire",
+    complicity: 6,
+    affinity: 3,
+    energy: -4,
+  },
+  {
+    name: "S'asseoir à l'avant, jambes dans le vide",
+    detail: "Le clapotis sous les pieds, le port qui rétrécit derrière.",
+    reaction: "« Là, tout de suite, je n'ai plus envie d'être ailleurs. C'est rare. »",
+    expression: "reveuse",
+    romance: 5,
+    affinity: 3,
+  },
+  {
+    name: "Demander au patron l'histoire du pointu",
+    detail: "Trois générations de pêche, le même bleu sur la coque.",
+    reaction: "« Il raconte comme mon grand-père. Même rythme, mêmes mains. »",
+    expression: "sourire",
+    affinity: 4,
+    complicity: 4,
+  },
+  {
+    name: "Rentrer au port tout de suite",
+    detail: "Le moteur tousse, le quai revient trop vite.",
+    reaction: "« Déjà ? » Elle regarde l'eau une dernière fois, sans rien ajouter.",
+    expression: "sourire",
+    affinity: 1,
+    energy: 2,
+  },
+];
+
+/** Poses du mini-jeu « photo polaroid ». */
+export const PHOTO_POSES: Array<{
+  name: string;
+  detail: string;
+  caption: string;
+  expression: "rire" | "surprise" | "amoureuse" | "sourire" | "reveuse";
+  romance?: number;
+  complicity?: number;
+  affinity?: number;
+}> = [
+  {
+    name: "Cléa qui rit, prise sur le vif",
+    detail: "Elle n'a pas eu le temps de se composer un visage.",
+    caption: "Le rire, juste avant qu'elle ne se cache les yeux.",
+    expression: "rire",
+    complicity: 5,
+    affinity: 3,
+  },
+  {
+    name: "Cléa de profil, face au large",
+    detail: "Le vent dans les cheveux, le menton levé.",
+    caption: "Profil perdu dans la lumière du soir.",
+    expression: "reveuse",
+    romance: 5,
+    affinity: 2,
+  },
+  {
+    name: "Vous deux, bras dessus bras dessous",
+    detail: "Un passant accepte de tenir l'appareil.",
+    caption: "Nous deux, ce soir-là, à Nice.",
+    expression: "amoureuse",
+    romance: 6,
+    affinity: 3,
+  },
+  {
+    name: "Le paysage, sans personne",
+    detail: "Juste la ville, comme elle était avant vous.",
+    caption: "Nice, sans nous. Presque aussi beau.",
+    expression: "sourire",
+    affinity: 1,
+  },
+];
 
 /** Carte du restaurant niçois (mini-jeu « carte-resto »). */
 export const MENU_ITEMS: MenuItem[] = [
@@ -1168,3 +1293,129 @@ export const TOAST_LINES: string[] = [
   "« À Nice, qui nous a prêté sa lumière. »",
   "« À nous. » — « Tu vas vite. » — « Je sais. »",
 ];
+
+/* ------------------------------------------------------------------ */
+/*  Résolution des nœuds de dialogue (choice.next)                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Retrouve un nœud de dialogue par identifiant.
+ *
+ * `choice.next` peut désigner :
+ *  - un nœud du script courant (`nodes[].id`),
+ *  - un identifiant de beat (`BEAT_BY_ID`), résolu par l'appelant,
+ *  - un identifiant de POI, dont on prend le premier nœud.
+ * Renvoie `null` si rien ne correspond : l'appelant ferme alors le dialogue.
+ */
+export function findDialogueNode(
+  script: { nodes: Array<{ id: string }> } | null,
+  nodeId: string | null | undefined
+): number {
+  if (!script || !nodeId) return -1;
+  return script.nodes.findIndex((n) => n.id === nodeId);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Dialogue libre : construction du script contextuel                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Construit le script du dialogue libre avec Cléa.
+ *
+ * Utilise `FREE_TALK` comme socle (réplique d'ouverture + repli), puis y
+ * greffe les sujets contextuels de `talkTopics` (quartier, heure, repas,
+ * drapeaux). Les activités disponibles sont proposées en fin de liste pour
+ * que « Discuter » ne soit jamais un cul-de-sac.
+ */
+export function buildFreeTalkScript(
+  state: GameState,
+  district: string | null,
+  activities: ActivityId[] = []
+): DialogueScript {
+  const topics = talkTopics(state, district).slice(0, 6);
+  const opening = district
+    ? `On est dans ${district}. Alors ? De quoi tu veux parler, là, maintenant ?`
+    : FREE_TALK.nodes[0].clea;
+
+  const choices: DialogueChoice[] = topics.map((t) => ({
+    label: t.label,
+    reply: t.reply,
+    expression: t.expression,
+    affinity: t.affinity,
+    romance: t.romance,
+    complicity: t.complicity,
+    minutes: t.minutes,
+  }));
+
+  for (const id of activities) {
+    const def = ACTIVITIES[id];
+    choices.push({
+      label: `« On fait ${def.title.toLowerCase()} ? »`,
+      reply: def.intro,
+      expression: "sourire",
+      minutes: 0,
+      activity: id,
+    });
+  }
+
+  choices.push({
+    label: "« On continue la balade. »",
+    reply: "Je te suis. Toujours.",
+    expression: "neutre",
+    affinity: 1,
+    minutes: 1,
+  });
+
+  return {
+    poiId: FREE_TALK.poiId,
+    title: district ? `Cléa — ${district}` : FREE_TALK.title,
+    nodes: [{ id: "start", clea: opening, expression: "sourire", choices }],
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Répliques ambiantes (IDLE_LINES)                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Choisit une réplique ambiante de Cléa, en évitant la dernière servie.
+ * `seed` permet de rester déterministe en test.
+ */
+export function pickIdleLine(seed: number, last: string | null = null): string {
+  if (IDLE_LINES.length === 0) return "";
+  const start = Math.abs(Math.floor(seed)) % IDLE_LINES.length;
+  for (let i = 0; i < IDLE_LINES.length; i++) {
+    const line = IDLE_LINES[(start + i) % IDLE_LINES.length];
+    if (line !== last) return line;
+  }
+  return IDLE_LINES[start];
+}
+
+/** Intervalle (en secondes réelles) entre deux répliques ambiantes. */
+export const IDLE_LINE_INTERVAL_SECONDS = 42;
+
+/* ------------------------------------------------------------------ */
+/*  Activités : catalogue disponible selon le contexte                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Activités proposables à un instant donné : celles des POI déjà visités
+ * ou du POI courant, plus celles débloquées par les drapeaux narratifs.
+ * Sert au menu « Activités » du HUD et au dialogue libre.
+ */
+export function availableActivities(state: GameState, poiId: string | null): ActivityId[] {
+  const ids = new Set<ActivityId>();
+  const current = poiId ? activityForPoi(poiId) : null;
+  if (current) ids.add(current);
+  for (const visited of state.visited) {
+    const id = activityForPoi(visited);
+    if (id) ids.add(id);
+  }
+  if (state.flags["glacier-fenocchio"]) ids.add("glacier");
+  if (state.flags["quiz-herbe"]) ids.add("quiz-complicite");
+  if (state.flags["tour-pointu"]) ids.add("pointu");
+  if (state.flags["fleurs-offertes"] || state.flags["objet-chine"]) ids.add("cadeau");
+  if (state.lunch) ids.add("carte-resto");
+  if (state.dinner) ids.add("trinquer");
+  return [...ids];
+}

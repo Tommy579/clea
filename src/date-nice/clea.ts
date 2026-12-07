@@ -497,7 +497,10 @@ export function animateIdle(rig: CleaRig, t: number): void {
 /** Tourne la tete vers un point du monde (regard). */
 export function lookAtTarget(rig: CleaRig, target: THREE.Vector3, worldPos: THREE.Vector3): void {
   const dir = target.clone().sub(worldPos);
-  const yaw = Math.atan2(dir.x, dir.z);
+  // Cap monde -> cap local : la tete est enfant du corps deja oriente.
+  let yaw = Math.atan2(dir.x, dir.z) - rig.root.rotation.y;
+  while (yaw > Math.PI) yaw -= Math.PI * 2;
+  while (yaw < -Math.PI) yaw += Math.PI * 2;
   const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
   rig.head.rotation.y = THREE.MathUtils.clamp(yaw, -0.9, 0.9);
   rig.head.rotation.x = THREE.MathUtils.clamp(-pitch, -0.4, 0.4);

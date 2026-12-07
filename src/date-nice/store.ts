@@ -125,11 +125,14 @@ export class GameStore {
     this.patch(next);
   }
 
-  /** Avance l'horloge du temps reel (minutes de jeu). */
-  advanceClock(minutes: number): void {
+  /**
+   * Fixe l'horloge et recalcule tout ce qui en derive (phase, tenue, acte).
+   * A utiliser pour chaque avancee de temps, sinon le HUD garde une phase
+   * perimee et Cléa ne change jamais de tenue.
+   */
+  setClock(minutes: number): void {
+    const clock = clamp(minutes, DAY_START_MINUTES, DAY_END_MINUTES);
     const s = this.state;
-    if (s.paused || !s.started) return;
-    const clock = clamp(s.clockMinutes + minutes, DAY_START_MINUTES, DAY_END_MINUTES);
     if (clock === s.clockMinutes) return;
     this.patch({
       clockMinutes: clock,
@@ -137,6 +140,13 @@ export class GameStore {
       cleaOutfit: outfitForMinutes(clock),
       act: actForMinutes(clock),
     });
+  }
+
+  /** Avance l'horloge du temps reel (minutes de jeu). */
+  advanceClock(minutes: number): void {
+    const s = this.state;
+    if (s.paused || !s.started) return;
+    this.setClock(s.clockMinutes + minutes);
   }
 
   /** Marque un POI comme visite et fait avancer l'objectif. */
@@ -193,7 +203,13 @@ export class GameStore {
     try {
       const snapshot: SaveSnapshot = {
         version: 1,
-        state: { ...this.state, toast: null, dialogueOpen: false, bigMapOpen: false },
+        state: {
+          ...this.state,
+          toast: null,
+          dialogueOpen: false,
+          bigMapOpen: false,
+          albumOpen: false,
+        },
         player,
         clea,
         savedAt: Date.now(),
@@ -211,12 +227,22 @@ export class GameStore {
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as SaveSnapshot;
-      if (!parsed || parsed.version !== 1 || !parsed.state) return null;
+      if (!parsed || parsed.version !== 1 || !parsed.state) {
+        // Sauvegarde illisible : on la supprime pour ne pas proposer
+        // « Reprendre » indefiniment sur un fichier casse.
+        window.localStorage.removeItem(SAVE_KEY);
+        return null;
+      }
       // Fusionne avec l'etat initial pour tolerer les champs manquants.
       this.state = { ...createInitialState(), ...parsed.state, toast: null };
       this.emit();
       return parsed;
     } catch {
+      try {
+        window.localStorage.removeItem(SAVE_KEY);
+      } catch {
+        /* ignore */
+      }
       return null;
     }
   }

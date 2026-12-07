@@ -11,7 +11,7 @@ if (!container) {
 createRoot(container).render(
   <React.StrictMode>
     <DateNicePage
-      onExit={() => window.location.assign("/clea/")}
+      onExit={() => window.location.assign(import.meta.env.BASE_URL || "/")}
       exitLabel="Retour à l'accueil"
     />
   </React.StrictMode>

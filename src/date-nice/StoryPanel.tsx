@@ -31,7 +31,7 @@ function deltaChips(option: BeatOption): Array<{ label: string; tone: string }> 
   push(d.romance, "romance", "dn-chip--rose");
   push(d.complicity, "complicité", "dn-chip--cyan");
   push(d.energy, "énergie", "dn-chip--green");
-  push(d.hunger, "faim", "dn-chip--amber");
+  push(d.hunger, "satiété", "dn-chip--amber");
   if (d.budget) chips.push({ label: `${d.budget} €`, tone: "dn-chip--gold" });
   return chips;
 }

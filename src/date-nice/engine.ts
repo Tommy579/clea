@@ -10,7 +10,13 @@ import {
   lookAtTarget,
   type CleaRig,
 } from "./clea";
-import { POIS, POI_BY_ID, phaseForMinutes } from "./data";
+import {
+  POIS,
+  POI_BY_ID,
+  outfitForMinutes,
+  phaseForMinutes,
+  CLOCK_MINUTES_PER_SECOND as CLOCK_MINUTES_PER_SECOND_FROM_DATA,
+} from "./data";
 import type { AmbienceEngine, AmbienceZone } from "./audio";
 import type { CleaExpression, Poi } from "./types";
 
@@ -53,8 +59,12 @@ const CLEA_FOLLOW_DIST = 2.4;
 const CLEA_STOP_DIST = 1.9;
 const CLEA_SPEED = 5.4;
 
-/** Minutes de jeu ecoulees par seconde reelle (calibre pour 30-45 min). */
-const CLOCK_MINUTES_PER_SECOND = 0.42;
+/**
+ * Minutes de jeu ecoulees par seconde reelle.
+ * Derivee de `DAY_LENGTH_MINUTES` (data.ts) : la constante pilote donc
+ * reellement la duree de la journee au lieu d'un 0.42 code en dur.
+ */
+const CLOCK_MINUTES_PER_SECOND = CLOCK_MINUTES_PER_SECOND_FROM_DATA;
 
 /* ------------------------------------------------------------------ */
 /*  Moteur                                                             */
@@ -64,7 +74,7 @@ export class NiceEngine {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private collision = new CollisionWorld();
   private world: WorldRefs;
   private sky: ReturnType<typeof buildSky>;
@@ -133,7 +143,9 @@ export class NiceEngine {
       Math.min(window.devicePixelRatio, quality === "eleve" ? 2 : quality === "moyen" ? 1.5 : 1)
     );
     this.renderer.shadowMap.enabled = quality !== "bas";
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoftShadowMap a ete retire de three r187 : il retombait sur PCF en
+    // logguant un avertissement. On utilise PCF + un rayon pour l'adoucir.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -170,6 +182,7 @@ export class NiceEngine {
       this.sun.shadow.camera.bottom = -d;
       this.sun.shadow.bias = -0.0006;
       this.sun.shadow.normalBias = 0.04;
+      this.sun.shadow.radius = 2.5;
     }
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
@@ -179,7 +192,8 @@ export class NiceEngine {
     this.scene.add(this.moon);
 
     /* --- Monde --- */
-    this.world = buildWorld(this.scene, this.collision);
+    this.world = buildWorld(this.scene, this.collision, quality);
+    this.applyRenderBudget(quality);
 
     /* --- Cléa --- */
     this.clea = createClea();
@@ -242,7 +256,8 @@ export class NiceEngine {
   start(): void {
     if (this.running) return;
     this.running = true;
-    this.clock.start();
+    this.timer.connect(document);
+    this.timer.reset();
     this.loop();
     this.callbacks.onReady();
   }
@@ -255,7 +270,11 @@ export class NiceEngine {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (!paused) this.clock.getDelta(); // purge le delta accumule
+    if (!paused) {
+      // Purge le delta accumule pendant la pause.
+      this.timer.update();
+      this.timer.getDelta();
+    }
   }
 
   dispose(): void {
@@ -263,6 +282,11 @@ export class NiceEngine {
     this.disposed = true;
     this.stop();
     this.unbindEvents();
+    this.timer.dispose();
+    if (typeof window !== "undefined") {
+      const anchor = window as unknown as { __niceEngine?: NiceEngine };
+      if (anchor.__niceEngine === this) delete anchor.__niceEngine;
+    }
     this.world.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -301,11 +325,18 @@ export class NiceEngine {
 
   setClockMinutes(minutes: number): void {
     this.clockMinutes = minutes;
+    // Sans ce recalage, un retour en arriere (horloge plafonnee par une
+    // decision d'acte en attente) laissait `lastClockEmit` en avance et le
+    // moteur n'emettait plus aucun tick avant d'avoir rattrape l'ancienne
+    // valeur : le HUD se figeait.
+    this.lastClockEmit = minutes;
     this.applyTimeOfDay(minutes);
   }
 
   setExpression(expr: CleaExpression): void {
     this.cleaExpression = expr;
+    // Applique tout de suite : pendant un dialogue le moteur est en pause.
+    applyExpression(this.clea, expr, this.timer.getElapsed());
   }
 
   setOutfit(outfit: "jour" | "soir" | "nuit"): void {
@@ -338,18 +369,73 @@ export class NiceEngine {
   setQuality(quality: Quality): void {
     if (this.quality === quality) return;
     this.quality = quality;
+    const low = quality === "bas";
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, quality === "eleve" ? 2 : quality === "moyen" ? 1.5 : 1)
     );
-    this.renderer.shadowMap.enabled = quality !== "bas";
-    this.sun.castShadow = quality !== "bas";
+    this.renderer.shadowMap.enabled = !low;
+    this.sun.castShadow = !low;
+    if (this.sun.shadow) {
+      const size = quality === "eleve" ? 2048 : 1024;
+      if (this.sun.shadow.mapSize.x !== size) {
+        this.sun.shadow.mapSize.set(size, size);
+        // La shadow map doit etre recreee apres un changement de resolution.
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    this.applyRenderBudget(quality);
+    // Le monde applique son propre budget (props secondaires, particules).
+    this.world.setQuality(quality);
+  }
+
+  /**
+   * Budget de rendu par preset de qualite.
+   *
+   * En « bas », on ne se contente pas de couper les ombres et le pixelRatio :
+   * on rapproche aussi le plan lointain et le brouillard, ce qui reduit
+   * drastiquement le nombre d'objets soumis au frustum culling et le cout de
+   * remplissage (fill rate) des gros plans de sol et d'eau.
+   */
+  private applyRenderBudget(quality: Quality): void {
+    const fog = this.scene.fog as THREE.Fog | null;
+    switch (quality) {
+      case "bas":
+        this.camera.far = 900;
+        if (fog) {
+          fog.near = 90;
+          fog.far = 620;
+        }
+        break;
+      case "eleve":
+        this.camera.far = 2400;
+        if (fog) {
+          fog.near = 220;
+          fog.far = 1100;
+        }
+        break;
+      default: // moyen
+        this.camera.far = 1600;
+        if (fog) {
+          fog.near = 150;
+          fog.far = 820;
+        }
+        break;
+    }
+    this.camera.updateProjectionMatrix();
   }
 
   requestPointerLock(): void {
     if (this.dragMode) return;
     const el = this.canvas;
     if (document.pointerLockElement === el) return;
-    void el.requestPointerLock?.();
+    try {
+      const result = el.requestPointerLock?.();
+      // Chrome renvoie une promesse : refus (iframe, geste manquant) = pas grave.
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    } catch {
+      /* pointer lock indisponible : la camera reste pilotable a la souris glissee */
+    }
   }
 
   exitPointerLock(): void {
@@ -392,10 +478,16 @@ export class NiceEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (this.dragMode && e.button === 0) {
-      this.dragging = true;
-      this.lastPointer = { x: e.clientX, y: e.clientY };
+    if (this.dragMode) {
+      if (e.button === 0) {
+        this.dragging = true;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+      }
+      return;
     }
+    // Sans pointer lock, un clic sur le canvas relance la capture souris
+    // (apres une pause ou un panneau, par exemple).
+    if (!this.paused) this.requestPointerLock();
   };
 
   private onMouseUp = () => {
@@ -480,12 +572,15 @@ export class NiceEngine {
   /*  Boucle principale                                               */
   /* ---------------------------------------------------------------- */
 
-  private loop = (): void => {
+  private loop = (timestamp?: number): void => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    const t = this.clock.elapsedTime;
+    // `Timer.update(timestamp)` : on lui passe l'horodatage rAF pour eviter un
+    // appel supplementaire a performance.now() et rester aligne sur le compositeur.
+    this.timer.update(timestamp);
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const t = this.timer.getElapsed();
 
     if (!this.paused) {
       this.updatePlayer(dt);
@@ -682,9 +777,8 @@ export class NiceEngine {
       );
     }
 
-    // Tenue selon l'heure.
-    const outfit = this.cleaOutfit;
-    applyOutfit(this.clea, outfit);
+    // Tenue selon l'heure : mise a jour uniquement sur changement d'heure.
+    this.setOutfit(outfitForMinutes(this.clockMinutes));
 
     // Pauses occasionnelles quand elle est arrivee.
     if (this.cleaPauseTimer > 0) this.cleaPauseTimer -= dt;
@@ -695,11 +789,14 @@ export class NiceEngine {
   /* ---------------------------------------------------------------- */
 
   private updateClock(dt: number): void {
-    const prev = this.clockMinutes;
     this.clockMinutes = Math.min(23 * 60, this.clockMinutes + dt * CLOCK_MINUTES_PER_SECOND);
 
-    if (this.clockMinutes - this.lastClockEmit >= 1) {
+    // Emit a chaque minute, et force le dernier tick a 23:00 : sinon le denouement
+    // ne se declenchait jamais quand il restait moins d'une minute a courir.
+    const reachedEnd = this.clockMinutes >= 23 * 60 && this.lastClockEmit < 23 * 60;
+    if (this.clockMinutes - this.lastClockEmit >= 1 || reachedEnd) {
       this.lastClockEmit = this.clockMinutes;
+      this.setOutfit(outfitForMinutes(this.clockMinutes));
       this.callbacks.onClockTick(this.clockMinutes);
       this.applyTimeOfDay(this.clockMinutes);
     }
@@ -719,23 +816,50 @@ export class NiceEngine {
         this.cleaExpression = "reveuse";
       }
     }
-
-    void prev;
   }
 
   /* ---------------------------------------------------------------- */
   /*  Points d'interet                                                */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * Selection du POI actif.
+   *
+   * Regles :
+   *  - un POI n'est candidat que si le joueur est dans son rayon ;
+   *  - le plus proche gagne, mais on compare des distances *normalisees* par le
+   *    rayon (`d / radius`) : un petit POI (escaliers, r=9) ne se fait plus
+   *    voler la vedette par un gros POI voisin (belvedere, r=22) des que le
+   *    joueur est a peu pres a egale distance ;
+   *  - hysteresis : le POI courant est conserve tant qu'un concurrent ne le
+   *    bat pas d'au moins 15 %, ce qui evite le clignotement a la frontiere
+   *    entre deux zones (cas Tour Bellanda / Cascade / Escaliers).
+   */
   private updatePoi(): void {
     let found: Poi | null = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
+    let currentScore = Infinity;
+
     for (const poi of POIS) {
       const d = Math.hypot(poi.x - this.player.x, poi.z - this.player.z);
-      if (d < poi.radius && d < bestDist) {
-        bestDist = d;
+      if (d >= poi.radius) continue;
+      const score = d / Math.max(1, poi.radius);
+      if (poi.id === this.currentPoi?.id) currentScore = score;
+      if (score < bestScore) {
+        bestScore = score;
         found = poi;
       }
+    }
+
+    // Hysteresis : on ne change de POI que si le nouveau est nettement mieux.
+    if (
+      this.currentPoi &&
+      found &&
+      found.id !== this.currentPoi.id &&
+      currentScore < Infinity &&
+      bestScore > currentScore * 0.85
+    ) {
+      found = this.currentPoi;
     }
 
     if (found?.id !== this.currentPoi?.id) {
@@ -900,6 +1024,9 @@ export class NiceEngine {
     this.world.waterUniforms.uSunColor.value.set(sunColor);
     this.world.waterUniforms.uSkyColor.value.set(skyBottom);
     this.world.waterUniforms.uNight.value = night;
+
+    // Phare : le faisceau et la lanterne ne s'allument que la nuit.
+    this.world.setNight(night);
 
     // Lampadaires : allumes au crepuscule.
     const lampOn = minutes > 19 * 60 + 15 ? 1 : 0;

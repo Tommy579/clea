@@ -325,7 +325,13 @@ export function groundDetailTexture(): THREE.Texture | null {
 /*  Eau                                                                */
 /* ------------------------------------------------------------------ */
 
-/** Carte de normales approximative pour l'eau (bruit doux). */
+/**
+ * Carte de normales approximative pour l'eau (bruit doux).
+ *
+ * `colorSpace` reste en `NoColorSpace` : une normal map encode des vecteurs,
+ * pas des couleurs. La passer en sRGB ferait convertir les valeurs par le GPU
+ * a l'echantillonnage et fausserait les normales.
+ */
 export function waterNormalTexture(): THREE.Texture | null {
   return cached("waterNormal", () => {
     const size = 256;
@@ -357,8 +363,22 @@ export function waterNormalTexture(): THREE.Texture | null {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(8, 8);
+    tex.colorSpace = THREE.NoColorSpace;
     return tex;
   });
+}
+
+/**
+ * Normal map neutre (1x1, normale +Y) servant de repli quand la carte
+ * procedurale n'a pas pu etre generee (pas de canvas 2D). Evite d'echantillonner
+ * un sampler non lie dans le shader de l'eau.
+ */
+export function flatNormalTexture(): THREE.DataTexture {
+  const data = new Uint8Array([128, 128, 255, 255]);
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+  tex.needsUpdate = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
 }
 
 /* ------------------------------------------------------------------ */

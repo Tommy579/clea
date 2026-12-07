@@ -18,6 +18,10 @@ export const SEA_LEVEL = -1.2;
 /** Bassin du port Lympia (rectangle d'eau). */
 export const BASIN = { x0: 345, x1: 575, z0: 135, z1: 315 };
 
+/** Jetée du port (dalle praticable qui avance dans la mer). */
+export const JETTY = { x0: 388, x1: 408, z0: 314, z1: 352 };
+export const JETTY_DECK_Y = 0.4;
+
 /** Colline du Château. */
 export const HILL = { cx: 215, cz: 175, radius: 110, height: 65 };
 
@@ -46,11 +50,15 @@ export function inBasin(x: number, z: number): boolean {
   return x > BASIN.x0 && x < BASIN.x1 && z > BASIN.z0 && z < BASIN.z1;
 }
 
+export function onJetty(x: number, z: number): boolean {
+  return x > JETTY.x0 && x < JETTY.x1 && z >= JETTY.z0 && z < JETTY.z1;
+}
+
 /**
- * Hauteur du sol en (x, z).
+ * Hauteur du terrain naturel en (x, z), sans les ouvrages (jetée).
  * Negatif = sous le niveau de la mer (eau).
  */
-export function heightAt(x: number, z: number): number {
+export function heightAtTerrain(x: number, z: number): number {
   if (inBasin(x, z)) return -3.6;
 
   // Plage de galets : pente douce vers la mer a partir de z = 300.
@@ -60,6 +68,15 @@ export function heightAt(x: number, z: number): number {
   }
 
   return hillHeight(x, z);
+}
+
+/**
+ * Hauteur pratiquable en (x, z) : terrain naturel, sauf sur la jetée ou la
+ * dalle est posee au-dessus de l'eau.
+ */
+export function heightAt(x: number, z: number): number {
+  if (onJetty(x, z)) return JETTY_DECK_Y;
+  return heightAtTerrain(x, z);
 }
 
 /** Vrai si le point est praticable a pied. */
@@ -182,7 +199,8 @@ export function buildGround(): THREE.Mesh {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const h = heightAt(x, z);
+    // Le maillage du sol ignore la jetée : elle a sa propre dalle.
+    const h = heightAtTerrain(x, z);
     pos.setY(i, h);
 
     // Couleur selon la zone.
@@ -192,7 +210,8 @@ export function buildGround(): THREE.Mesh {
       tmp.copy(GROUND_COLORS.sand);
     } else if (h > 1.2) {
       // Colline : herbe, roche sur les pentes fortes.
-      const slope = Math.abs(heightAt(x + 3, z) - h) + Math.abs(heightAt(x, z + 3) - h);
+      const slope =
+        Math.abs(heightAtTerrain(x + 3, z) - h) + Math.abs(heightAtTerrain(x, z + 3) - h);
       tmp.copy(GROUND_COLORS.grass).lerp(GROUND_COLORS.rock, clamp(slope * 0.9, 0, 0.7));
     } else if (inBasin(x, z)) {
       tmp.copy(GROUND_COLORS.quay);
@@ -218,8 +237,8 @@ export function buildGround(): THREE.Mesh {
     vertexColors: true,
     roughness: 0.95,
     metalness: 0.02,
-    map: detail ?? undefined,
   });
+  if (detail) mat.map = detail;
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -237,6 +256,7 @@ export function buildWater(uniforms: {
   uSunColor: { value: THREE.Color };
   uSkyColor: { value: THREE.Color };
   uNight: { value: number };
+  uNormalMap: { value: THREE.Texture | null };
 }): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2, 96, 96);
   geo.rotateX(-Math.PI / 2);
@@ -277,6 +297,7 @@ export function buildWater(uniforms: {
       uniform vec3 uSunColor;
       uniform vec3 uSkyColor;
       uniform float uNight;
+      uniform sampler2D uNormalMap;
       varying vec3 vWorld;
       varying vec3 vNormalW;
       varying float vWave;
@@ -284,6 +305,14 @@ export function buildWater(uniforms: {
       void main() {
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(cameraPosition - vWorld);
+
+        // Relief fin : deux echantillonnages de la carte de normales, derives
+        // en sens inverse pour un clapotis qui ne se repete pas a l'oeil.
+        vec2 uv1 = vWorld.xz * 0.055 + vec2(uTime * 0.021, uTime * 0.013);
+        vec2 uv2 = vWorld.xz * 0.115 - vec2(uTime * 0.017, uTime * 0.026);
+        vec3 n1 = texture2D(uNormalMap, uv1).xyz * 2.0 - 1.0;
+        vec3 n2 = texture2D(uNormalMap, uv2).xyz * 2.0 - 1.0;
+        N = normalize(N + vec3(n1.x + n2.x, 0.0, n1.y + n2.y) * 0.42);
 
         // Fresnel.
         float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);

@@ -321,21 +321,57 @@ export const BEATS: Beat[] = [
 ];
 
 export const BEAT_BY_ID: Record<string, Beat> = Object.fromEntries(
-  [...BEATS, ENDING_BEAT].map((b) => [b.id, b])
+  BEATS.map((b) => [b.id, b])
 );
 
 /**
  * Beat en attente : le premier non résolu dont l'acte a commencé.
  * `null` si la journée est terminée ou si tout est joué.
+ *
+ * Aucun beat n'expire : un acte manqué reste « rattrapable » (voir
+ * `clampClockToPendingBeat`, qui empêche l'horloge de dépasser la fin de
+ * l'acte courant tant que sa décision n'est pas prise). C'est ce qui
+ * supprimait le petit-déjeuner du récapitulatif : l'ancienne règle
+ * `clock >= act.endMinutes + 90` le faisait disparaître silencieusement.
  */
 export function nextBeat(state: GameState): Beat | null {
   if (state.ending) return null;
-  if (state.clockMinutes >= 23 * 60) return ENDING_BEAT;
+  // A 23:00 la journee est finie : c'est le denouement (EndingPanel), pas un
+  // beat de decision. Renvoyer ENDING_BEAT ouvrait un panneau sans options.
+  if (state.clockMinutes >= 23 * 60) return null;
   for (const beat of BEATS) {
     if (state.flags[beat.doneFlag]) continue;
     if (state.clockMinutes >= ACT_START[beat.act]) return beat;
   }
   return null;
+}
+
+/**
+ * Plafonne une horloge cible pour que l'acte du beat en attente ne se referme
+ * jamais avant sa décision.
+ *
+ * Sans ce garde-fou, l'horloge libre (0,4 min/s) dépassait la fin de l'acte
+ * pendant que le joueur flânait, et le beat était sauté : le récapitulatif
+ * affichait alors « — » pour le petit-déjeuner.
+ */
+export function clampClockToPendingBeat(state: GameState, target: number): number {
+  const beat = nextBeat(state);
+  if (!beat) return target;
+  const act = ACTS.find((a) => a.id === beat.act);
+  if (!act) return target;
+  // On s'arrete une minute avant la fin de l'acte : `actForMinutes` bascule
+  // sur l'acte suivant des `endMinutes` atteintes.
+  const ceiling = act.endMinutes - 1;
+  return Math.min(target, Math.max(ceiling, state.clockMinutes));
+}
+
+/** Vrai si l'horloge est bloquée par une décision d'acte non prise. */
+export function isClockHeldByBeat(state: GameState): boolean {
+  const beat = nextBeat(state);
+  if (!beat) return false;
+  const act = ACTS.find((a) => a.id === beat.act);
+  if (!act) return false;
+  return state.clockMinutes >= act.endMinutes - 1;
 }
 
 /**
@@ -347,6 +383,29 @@ export function clockAfterBeat(beat: Beat, current: number): number {
   const next = BEATS[idx + 1];
   if (!next) return Math.max(current, 20 * 60);
   return Math.max(current, ACT_START[next.act]);
+}
+
+/**
+ * Libellé de repli pour le récapitulatif quand un acte n'a pas été joué.
+ * Remplace le « — » muet par une phrase qui raconte le manque.
+ */
+export function recapFallback(beatId: string): string {
+  switch (beatId) {
+    case "beat-morning":
+      return "On a sauté le café — la journée a commencé sans nous";
+    case "beat-branch":
+      return "La balade s'est faite toute seule, sans itinéraire";
+    case "beat-lunch":
+      return "Déjeuner avalé sur le pouce, sans choisir";
+    case "beat-glacier":
+      return "Pas de glace — Fenocchio attendra";
+    case "beat-golden":
+      return "Le soleil est tombé sans qu'on le regarde";
+    case "beat-dinner":
+      return "Dîner improvisé, à la fortune du pot";
+    default:
+      return "Ce moment-là nous a échappé";
+  }
 }
 
 /* ------------------------------------------------------------------ */

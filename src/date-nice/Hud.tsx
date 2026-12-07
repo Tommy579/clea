@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { formatClock, POIS, POI_BY_ID, OBJECTIVES } from "./data";
+import { DAY_END_MINUTES, DAY_START_MINUTES, formatClock, POIS, POI_BY_ID, OBJECTIVES } from "./data";
 import type { GameState, Poi } from "./types";
 
 /* ------------------------------------------------------------------ */
@@ -197,12 +197,14 @@ export function Hud({
   onOpenMap,
   onTalk,
   onInteract,
+  onActivity,
   onSave,
   onPause,
   onMute,
   onAlbum,
   onStory,
   hasStory,
+  hasActivity,
   muted,
 }: {
   state: GameState;
@@ -212,19 +214,24 @@ export function Hud({
   onOpenMap: () => void;
   onTalk: () => void;
   onInteract: () => void;
+  onActivity: () => void;
   onSave: () => void;
   onPause: () => void;
   onMute: () => void;
   onAlbum: () => void;
   onStory: () => void;
   hasStory: boolean;
+  hasActivity: boolean;
   muted: boolean;
 }) {
   const objectiveId = OBJECTIVES[state.objectiveIndex];
   const objective = objectiveId ? POI_BY_ID[objectiveId] : null;
-  const progress = Math.round(
-    (state.visited.filter((v) => OBJECTIVES.includes(v)).length / OBJECTIVES.length) * 100
+  // Progression de la journee = temps ecoule, pas les objectifs visites.
+  const dayProgress = Math.round(
+    ((state.clockMinutes - DAY_START_MINUTES) / (DAY_END_MINUTES - DAY_START_MINUTES)) * 100
   );
+  const dayPct = Math.max(0, Math.min(100, dayProgress));
+  const objectivesDone = state.visited.filter((v) => OBJECTIVES.includes(v)).length;
 
   return (
     <>
@@ -233,9 +240,11 @@ export function Hud({
         <div className="dn-clock__time">{formatClock(state.clockMinutes)}</div>
         <div className="dn-clock__phase">{phaseLabel(state.phase)}</div>
         <div className="dn-clock__bar">
-          <div className="dn-clock__bar-fill" style={{ width: `${progress}%` }} />
+          <div className="dn-clock__bar-fill" style={{ width: `${dayPct}%` }} />
         </div>
-        <div className="dn-clock__progress">{progress}% de la journée</div>
+        <div className="dn-clock__progress">
+          {dayPct}% de la journée · {objectivesDone}/{OBJECTIVES.length} objectifs
+        </div>
       </div>
 
       {/* Jauges */}
@@ -244,7 +253,7 @@ export function Hud({
         <Gauge label="Romantisme" value={state.romance} color="linear-gradient(90deg,#c86ad8,#e8a0f0)" icon="✿" />
         <Gauge label="Complicité" value={state.complicity} color="linear-gradient(90deg,#4ac8d8,#8ae8f0)" icon="✦" />
         <Gauge label="Énergie" value={state.energy} color="linear-gradient(90deg,#4ad87a,#9ae8a8)" icon="⚡" />
-        <Gauge label="Faim" value={state.hunger} color="linear-gradient(90deg,#e8a03a,#f0c86a)" icon="🍽" />
+        <Gauge label="Satiété" value={state.hunger} color="linear-gradient(90deg,#e8a03a,#f0c86a)" icon="🍽" />
         <div className="dn-stats">
           <span title="Budget restant">💶 {state.budget} €</span>
           <span title="Souvenirs collectés">📷 {state.souvenirs}</span>
@@ -281,6 +290,15 @@ export function Hud({
         <button type="button" className="dn-btn" onClick={onInteract} title="Interagir (E)">
           ✋ Interagir
         </button>
+        <button
+          type="button"
+          className="dn-btn"
+          onClick={onActivity}
+          title="Activité du lieu (A)"
+          data-highlight={hasActivity ? "true" : "false"}
+        >
+          ✦ Activité
+        </button>
         <button type="button" className="dn-btn" onClick={onOpenMap} title="Grande carte (M)">
           🗺 Carte
         </button>
@@ -293,7 +311,7 @@ export function Hud({
         >
           🎭 {hasStory ? "Décider" : "Actes"}
         </button>
-        <button type="button" className="dn-btn" onClick={onAlbum} title="Album souvenir (A)">
+        <button type="button" className="dn-btn" onClick={onAlbum} title="Album souvenir (P)">
           📷 Album{state.photos.length > 0 ? ` ${state.photos.length}` : ""}
         </button>
         <button type="button" className="dn-btn" onClick={onSave} title="Sauvegarder">
@@ -316,10 +334,11 @@ export function Hud({
         <span><kbd>Maj</kbd> courir</span>
         <span><kbd>Espace</kbd> sauter</span>
         <span><kbd>E</kbd> interagir</span>
+        <span><kbd>A</kbd> activité</span>
         <span><kbd>C</kbd> parler</span>
         <span><kbd>M</kbd> carte</span>
         <span><kbd>R</kbd> actes</span>
-        <span><kbd>A</kbd> album</span>
+        <span><kbd>P</kbd> album</span>
       </div>
     </>
   );

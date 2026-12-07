@@ -173,6 +173,30 @@ export type ActivityId =
   | "jumelles"
   | "pointu";
 
+/**
+ * Resultat d'un mini-jeu : ce que le joueur a fait, traduit en consequences
+ * narratives. `ActivityPanel` le produit, `DateNicePage` l'applique.
+ */
+export interface ActivityOutcome {
+  /** Replique de Cléa qui clot l'activite. */
+  reply: string;
+  expression?: CleaExpression;
+  affinity?: number;
+  romance?: number;
+  complicity?: number;
+  energy?: number;
+  hunger?: number;
+  budget?: number;
+  souvenirs?: number;
+  /** Minutes de jeu consommees par l'activite. */
+  minutes?: number;
+  flags?: StoryFlags;
+  /** Photo polaroid posee par l'activite. */
+  photo?: { title: string; caption: string };
+  /** Score du quiz (0-3), remplace `quizScore` de l'etat. */
+  quizScore?: number;
+}
+
 export interface DialogueNode {
   id: string;
   clea: string;

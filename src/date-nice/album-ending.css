@@ -284,6 +284,25 @@
   text-align: right;
 }
 
+/* Acte non joué : plus de « — » muet, une phrase qui raconte le manque. */
+.dn-ending__recap li[data-missing="true"] strong {
+  color: #a9c2d8;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.dn-ending__recap li .dn-ending__skipped {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffb0b0;
+  border: 1px solid rgba(255, 140, 140, 0.35);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
 .dn-ending__actions {
   display: flex;
   justify-content: center;

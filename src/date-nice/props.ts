@@ -16,6 +16,29 @@ import { facadeTexture, streetSignTexture, iLoveNiceTexture, shade } from "./tex
 
 const matCache = new Map<string, THREE.Material>();
 
+/**
+ * Retire les cles dont la valeur est `undefined` avant de construire un
+ * materiau.
+ *
+ * three r187 loggue un avertissement par parametre undefined
+ * (`THREE.Material: parameter 'map' has value of undefined`). Comme les
+ * textures procedurales peuvent valoir `null` (pas de canvas, contexte 2D
+ * indisponible), on ne transmet la cle que lorsqu'elle est reellement definie.
+ */
+export function materialParams<T extends object>(params: T): T {
+  for (const key of Object.keys(params) as Array<keyof T>) {
+    if (params[key] === undefined) delete params[key];
+  }
+  return params;
+}
+
+/** Materiau standard avec parametres nettoyes (aucun `undefined` transmis). */
+export function standardMaterial(
+  params: THREE.MeshStandardMaterialParameters
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial(materialParams(params));
+}
+
 function standard(
   color: string,
   opts: { rough?: number; metal?: number; emissive?: string; emissiveIntensity?: number } = {}
@@ -25,13 +48,16 @@ function standard(
   }`;
   const hit = matCache.get(key);
   if (hit) return hit as THREE.MeshStandardMaterial;
-  const mat = new THREE.MeshStandardMaterial({
+  const params: THREE.MeshStandardMaterialParameters = {
     color: new THREE.Color(color),
     roughness: opts.rough ?? 0.8,
     metalness: opts.metal ?? 0,
-    emissive: opts.emissive ? new THREE.Color(opts.emissive) : undefined,
-    emissiveIntensity: opts.emissiveIntensity ?? 0,
-  });
+  };
+  if (opts.emissive) {
+    params.emissive = new THREE.Color(opts.emissive);
+    params.emissiveIntensity = opts.emissiveIntensity ?? 1;
+  }
+  const mat = standardMaterial(params);
   matCache.set(key, mat);
   return mat;
 }
@@ -39,6 +65,237 @@ function standard(
 export function disposePropMaterials(): void {
   for (const m of matCache.values()) m.dispose();
   matCache.clear();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Regroupement geometrique (performance)                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Extrait la tranche de triangles correspondant a un groupe de materiaux.
+ *
+ * La geometrie source est convertie en non-indexee puis les attributs sont
+ * decoupes : le resultat ne contient que les sommets reellement utilises (pas
+ * de sommets orphelins) et tous les morceaux partagent le meme jeu d'attributs
+ * (`position`, `normal`, `uv`), ce qui rend `mergeGeometries` fiable.
+ */
+function sliceGeometry(
+  geo: THREE.BufferGeometry,
+  start: number,
+  count: number
+): THREE.BufferGeometry {
+  const src = geo.getIndex() ? geo.toNonIndexed() : geo;
+  const out = new THREE.BufferGeometry();
+  const vertexCount = src.getAttribute("position")?.count ?? 0;
+  const from = Math.max(0, Math.min(start, vertexCount));
+  const to = Math.max(from, Math.min(start + count, vertexCount));
+
+  for (const name of ["position", "normal", "uv"]) {
+    const attr = src.getAttribute(name);
+    if (attr) {
+      const itemSize = attr.itemSize;
+      const arr = attr.array as ArrayLike<number>;
+      const slice = Array.prototype.slice.call(arr, from * itemSize, to * itemSize);
+      out.setAttribute(name, new THREE.BufferAttribute(new Float32Array(slice), itemSize));
+    } else if (name === "uv") {
+      // Certaines geometries n'ont pas d'UV : on en ajoute pour que la fusion
+      // ne rejette pas le lot (attributs heterogenes).
+      out.setAttribute(
+        "uv",
+        new THREE.BufferAttribute(new Float32Array((to - from) * 2), 2)
+      );
+    }
+  }
+  if (!out.getAttribute("normal")) out.computeVertexNormals();
+  return out;
+}
+
+/**
+ * Fusionne tous les meshes d'un objet en UN seul mesh multi-materiaux.
+ *
+ * Les geometries sont regroupees par materiau : le mesh final ne contient
+ * qu'un groupe par materiau distinct (donc un draw call par materiau) au lieu
+ * d'un objet par sous-element. Un palmier passe de 2 objets a 1, une chaise de
+ * 7 a 1, un immeuble de 3 a 1, etc. Les transformations locales sont cuites
+ * dans la geometrie : le mesh resultant est a l'origine de son parent.
+ */
+export function mergeGroupByMaterial(root: THREE.Object3D): THREE.Mesh {
+  root.updateMatrixWorld(true);
+  const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const order: THREE.Material[] = [];
+  const local = new THREE.Matrix4();
+  let castShadow = false;
+  let receiveShadow = false;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    castShadow = castShadow || obj.castShadow;
+    receiveShadow = receiveShadow || obj.receiveShadow;
+    local.multiplyMatrices(rootInv, obj.matrixWorld);
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const geo = obj.geometry;
+    const index = geo.getIndex();
+    const total = index ? index.count : geo.getAttribute("position").count;
+    const groups = geo.groups.length
+      ? geo.groups
+      : [{ start: 0, count: total, materialIndex: 0 }];
+
+    for (const g of groups) {
+      const mat = mats[g.materialIndex] ?? mats[0];
+      if (!mat) continue;
+      const piece = sliceGeometry(geo, g.start, g.count);
+      piece.applyMatrix4(local);
+      let list = buckets.get(mat);
+      if (!list) {
+        list = [];
+        buckets.set(mat, list);
+        order.push(mat);
+      }
+      list.push(piece);
+    }
+  });
+
+  const merged: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  for (const mat of order) {
+    const geos = buckets.get(mat) ?? [];
+    if (geos.length === 0) continue;
+    const geo = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!geo) {
+      for (const g of geos) g.dispose();
+      continue;
+    }
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    merged.push(geo);
+    materials.push(mat);
+  }
+
+  let geometry: THREE.BufferGeometry;
+  if (merged.length === 0) {
+    geometry = new THREE.BufferGeometry();
+  } else if (merged.length === 1) {
+    geometry = merged[0];
+  } else {
+    const combined = mergeGeometries(merged, true);
+    if (combined) {
+      for (const g of merged) g.dispose();
+      geometry = combined;
+    } else {
+      geometry = merged[0];
+    }
+  }
+
+  const mesh = new THREE.Mesh(geometry, materials.length <= 1 ? materials[0] : materials);
+  mesh.name = root.name;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  return mesh;
+}
+
+export interface InstanceTransform {
+  x: number;
+  y: number;
+  z: number;
+  ry?: number;
+  s?: number;
+}
+
+/**
+ * Instancie un prop fusionne sur toutes ses positions (un seul objet GPU pour
+ * N exemplaires : palmiers, chaises, lampadaires, terrasses...).
+ *
+ * Le template doit etre un mesh mono-materiau (issu de `mergeGroupByMaterial`
+ * sur un prop qui n'utilise qu'un materiau) : `InstancedMesh` ne gere qu'un
+ * materiau par lot.
+ */
+export function instanceProps(
+  template: THREE.Mesh,
+  transforms: InstanceTransform[]
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(template.geometry, template.material, transforms.length);
+  const matrix = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+
+  transforms.forEach((tr, i) => {
+    pos.set(tr.x, tr.y, tr.z);
+    quat.setFromAxisAngle(up, tr.ry ?? 0);
+    const s = tr.s ?? 1;
+    scale.set(s, s, s);
+    matrix.compose(pos, quat, scale);
+    mesh.setMatrixAt(i, matrix);
+  });
+
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = template.castShadow;
+  mesh.receiveShadow = template.receiveShadow;
+  // La sphere englobante de la geometrie ne couvre pas les instances :
+  // on desactive le culling pour ne pas voir les props disparaitre.
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/**
+ * Variante multi-materiaux : instancie un prop dont la geometrie porte des
+ * groupes de materiaux (ex. palmier tronc + palmes). Un `InstancedMesh` ne
+ * supporte qu'un materiau, donc on cree un lot par materiau et on ne garde que
+ * les triangles de ce materiau.
+ */
+export function instancePropsMulti(
+  template: THREE.Mesh,
+  transforms: InstanceTransform[]
+): THREE.InstancedMesh[] {
+  const materials = Array.isArray(template.material)
+    ? template.material
+    : [template.material];
+  if (materials.length <= 1) return [instanceProps(template, transforms)];
+
+  const geo = template.geometry;
+  const index = geo.getIndex();
+  const total = index ? index.count : (geo.getAttribute("position")?.count ?? 0);
+  const groups = geo.groups.length
+    ? geo.groups
+    : [{ start: 0, count: total, materialIndex: 0 }];
+
+  const byMaterial = new Map<number, THREE.BufferGeometry[]>();
+  for (const g of groups) {
+    const piece = sliceGeometry(geo, g.start, g.count);
+    const list = byMaterial.get(g.materialIndex);
+    if (list) list.push(piece);
+    else byMaterial.set(g.materialIndex, [piece]);
+  }
+
+  const out: THREE.InstancedMesh[] = [];
+  for (const [matIndex, pieces] of byMaterial) {
+    const merged = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces, false);
+    if (pieces.length > 1) for (const p of pieces) p.dispose();
+    if (!merged) continue;
+    const mat = materials[matIndex] ?? materials[0];
+    const batch = new THREE.InstancedMesh(merged, mat, transforms.length);
+    const matrix = new THREE.Matrix4();
+    const quat = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    transforms.forEach((tr, i) => {
+      pos.set(tr.x, tr.y, tr.z);
+      quat.setFromAxisAngle(up, tr.ry ?? 0);
+      const s = tr.s ?? 1;
+      scale.set(s, s, s);
+      matrix.compose(pos, quat, scale);
+      batch.setMatrixAt(i, matrix);
+    });
+    batch.instanceMatrix.needsUpdate = true;
+    batch.castShadow = template.castShadow;
+    batch.receiveShadow = template.receiveShadow;
+    batch.frustumCulled = false;
+    out.push(batch);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -83,7 +340,7 @@ export function pickShutter(seed: number): string {
   return SHUTTER_PALETTE[Math.abs(Math.floor(seed * 7)) % SHUTTER_PALETTE.length];
 }
 
-export function createBuilding(opts: BuildingOptions): THREE.Group {
+export function createBuilding(opts: BuildingOptions): THREE.Mesh {
   const {
     w,
     d,
@@ -109,13 +366,15 @@ export function createBuilding(opts: BuildingOptions): THREE.Group {
     awning,
   });
 
-  const wallMat = new THREE.MeshStandardMaterial({
+  // `map` n'est transmis que si la texture existe : sinon three loggue
+  // « parameter 'map' has value of undefined ».
+  const wallMat = standardMaterial({
     color: new THREE.Color(wall),
     roughness: 0.92,
     metalness: 0.02,
     map: tex ?? undefined,
   });
-  const sideMat = new THREE.MeshStandardMaterial({
+  const sideMat = standardMaterial({
     color: new THREE.Color(wall),
     roughness: 0.92,
     metalness: 0.02,
@@ -150,48 +409,124 @@ export function createBuilding(opts: BuildingOptions): THREE.Group {
   roofMesh.position.y = h + 0.5;
   group.add(roofMesh);
 
-  return group;
+  // Corps + corniche + toit fusionnes : 1 objet au lieu de 3.
+  return mergeGroupByMaterial(group);
 }
 
-/** Rangee de bâtiments le long d'un axe, avec hauteurs variees. */
+/** Emprise au sol d'un bâtiment pose (pour les collisions). */
+export interface BuildingFootprint {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+}
+
+export interface BuildingRowOptions {
+  axis: "x" | "z";
+  /** Pas entre deux façades (signe = sens de progression). */
+  spacing: number;
+  depth: number;
+  minH: number;
+  maxH: number;
+  seed: number;
+  awningEvery?: number;
+  /** Filtre d'implantation : renvoyer false pour sauter un emplacement. */
+  allow?: (x: number, z: number) => boolean;
+}
+
+/**
+ * Rangee de bâtiments le long d'un axe, avec hauteurs variees.
+ *
+ * Les bâtiments de la rangee sont fusionnes en UN seul mesh multi-materiaux :
+ * une rangee de 16 immeubles ne coute plus qu'un objet de scene au lieu de 48
+ * (corps + corniche + toit par immeuble). Les emprises sont renvoyees pour que
+ * l'appelant pose une collision par ilot plutot qu'une par immeuble.
+ */
 export function createBuildingRow(
   startX: number,
   startZ: number,
   count: number,
-  opts: {
-    axis: "x" | "z";
-    spacing: number;
-    depth: number;
-    minH: number;
-    maxH: number;
-    seed: number;
-    awningEvery?: number;
-  }
-): THREE.Group {
+  opts: BuildingRowOptions
+): { group: THREE.Group; footprints: BuildingFootprint[] } {
   const group = new THREE.Group();
+  const footprints: BuildingFootprint[] = [];
+  const step = opts.spacing;
+  const w = Math.abs(step) * 0.94;
+
   for (let i = 0; i < count; i++) {
     const seed = opts.seed + i * 3.7;
-    const h = opts.minH + ((Math.sin(seed) * 0.5 + 0.5) * (opts.maxH - opts.minH));
-    const w = opts.spacing * 0.94;
+    const h = opts.minH + (Math.sin(seed) * 0.5 + 0.5) * (opts.maxH - opts.minH);
     const awning =
       opts.awningEvery && i % opts.awningEvery === 0
         ? ["#b03a3a", "#2f6b4a", "#c9a227", "#3a5f8f"][i % 4]
         : null;
+    const x = opts.axis === "x" ? startX + i * step : startX;
+    const z = opts.axis === "z" ? startZ + i * step : startZ;
+    if (opts.allow && !opts.allow(x, z)) continue;
+
+    const bw = opts.axis === "x" ? w : opts.depth;
+    const bd = opts.axis === "x" ? opts.depth : w;
     const b = createBuilding({
-      w: opts.axis === "x" ? w : opts.depth,
-      d: opts.axis === "x" ? opts.depth : w,
+      w: bw,
+      d: bd,
       h,
       wall: pickWall(seed),
       shutter: pickShutter(seed),
       awning,
       seed,
     });
-    const x = opts.axis === "x" ? startX + i * opts.spacing : startX;
-    const z = opts.axis === "z" ? startZ + i * opts.spacing : startZ;
     b.position.set(x, 0, z);
     group.add(b);
+    footprints.push({ x, z, w: bw, d: bd, h });
   }
-  return group;
+
+  return { group, footprints };
+}
+
+/**
+ * Regroupe des emprises contigues en ilots : une boite de collision par ilot
+ * au lieu d'une par immeuble (334 boites -> quelques dizaines).
+ */
+export function groupFootprintsIntoBlocks(
+  footprints: BuildingFootprint[],
+  axis: "x" | "z",
+  gapTolerance: number
+): BuildingFootprint[] {
+  if (footprints.length === 0) return [];
+  const sorted = [...footprints].sort((a, b) => (axis === "x" ? a.x - b.x : a.z - b.z));
+  const blocks: BuildingFootprint[] = [];
+  let cur = { ...sorted[0] };
+
+  for (let i = 1; i < sorted.length; i++) {
+    const f = sorted[i];
+    const curEdge = axis === "x" ? cur.x + cur.w / 2 : cur.z + cur.d / 2;
+    const fEdge = axis === "x" ? f.x - f.w / 2 : f.z - f.d / 2;
+    if (fEdge - curEdge <= gapTolerance) {
+      // Fusion : on etend l'ilot courant.
+      if (axis === "x") {
+        const minX = Math.min(cur.x - cur.w / 2, f.x - f.w / 2);
+        const maxX = Math.max(cur.x + cur.w / 2, f.x + f.w / 2);
+        cur.x = (minX + maxX) / 2;
+        cur.w = maxX - minX;
+        cur.d = Math.max(cur.d, f.d);
+        cur.z = (cur.z + f.z) / 2;
+      } else {
+        const minZ = Math.min(cur.z - cur.d / 2, f.z - f.d / 2);
+        const maxZ = Math.max(cur.z + cur.d / 2, f.z + f.d / 2);
+        cur.z = (minZ + maxZ) / 2;
+        cur.d = maxZ - minZ;
+        cur.w = Math.max(cur.w, f.w);
+        cur.x = (cur.x + f.x) / 2;
+      }
+      cur.h = Math.max(cur.h, f.h);
+    } else {
+      blocks.push(cur);
+      cur = { ...f };
+    }
+  }
+  blocks.push(cur);
+  return blocks;
 }
 
 /* ------------------------------------------------------------------ */
@@ -237,7 +572,7 @@ function getPalmGeometry() {
   return palmGeo;
 }
 
-export function createPalm(scale = 1): THREE.Group {
+export function createPalm(scale = 1): THREE.Mesh {
   const { trunk, fronds } = getPalmGeometry();
   const g = new THREE.Group();
   const t = new THREE.Mesh(trunk, standard("#7a6248", { rough: 0.95 }));
@@ -246,15 +581,18 @@ export function createPalm(scale = 1): THREE.Group {
   const f = new THREE.Mesh(fronds, standard("#3f6b32", { rough: 0.85 }));
   f.castShadow = true;
   g.add(f);
-  g.scale.setScalar(scale);
-  return g;
+  // La geometrie reste a l'echelle 1 (partagee par l'InstancedMesh) : c'est le
+  // mesh qui porte l'echelle, pas la geometrie.
+  const mesh = mergeGroupByMaterial(g);
+  mesh.scale.setScalar(scale);
+  return mesh;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Chaises bleues & pergolas                                          */
 /* ------------------------------------------------------------------ */
 
-export function createBlueChair(): THREE.Group {
+export function createBlueChair(): THREE.Mesh {
   const g = new THREE.Group();
   const blue = standard("#2f6fb0", { rough: 0.6, metal: 0.15 });
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.55), blue);
@@ -277,10 +615,10 @@ export function createBlueChair(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
-export function createPergola(): THREE.Group {
+export function createPergola(): THREE.Mesh {
   const g = new THREE.Group();
   const blue = standard("#2f6fb0", { rough: 0.55, metal: 0.2 });
   const white = standard("#e8e4da", { rough: 0.7 });
@@ -303,7 +641,7 @@ export function createPergola(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /* ------------------------------------------------------------------ */
@@ -311,7 +649,7 @@ export function createPergola(): THREE.Group {
 /* ------------------------------------------------------------------ */
 
 /** Pointu niçois : coque ronde, proue haute, couleur vive. */
-export function createPointu(color: string): THREE.Group {
+export function createPointu(color: string): THREE.Mesh {
   const g = new THREE.Group();
   const hullMat = standard(color, { rough: 0.55 });
   const woodMat = standard("#c9a06a", { rough: 0.8 });
@@ -346,10 +684,10 @@ export function createPointu(color: string): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
-export function createYacht(): THREE.Group {
+export function createYacht(): THREE.Mesh {
   const g = new THREE.Group();
   const white = standard("#f2f2ee", { rough: 0.35, metal: 0.1 });
   const glass = standard("#1e3a4a", { rough: 0.15, metal: 0.6 });
@@ -378,10 +716,10 @@ export function createYacht(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
-export function createFerry(): THREE.Group {
+export function createFerry(): THREE.Mesh {
   const g = new THREE.Group();
   const white = standard("#eef0f2", { rough: 0.5 });
   const blue = standard("#1f4f8f", { rough: 0.5 });
@@ -418,11 +756,11 @@ export function createFerry(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Grue historique du port : treillis rouille. */
-export function createCrane(): THREE.Group {
+export function createCrane(): THREE.Mesh {
   const g = new THREE.Group();
   const rust = standard("#8a4a2a", { rough: 0.9, metal: 0.3 });
   const dark = standard("#3a3a3a", { rough: 0.8, metal: 0.4 });
@@ -458,7 +796,7 @@ export function createCrane(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /* ------------------------------------------------------------------ */
@@ -466,7 +804,7 @@ export function createCrane(): THREE.Group {
 /* ------------------------------------------------------------------ */
 
 /** Église Notre-Dame-du-Port : nef + deux clochers. */
-export function createChurch(): THREE.Group {
+export function createChurch(): THREE.Mesh {
   const g = new THREE.Group();
   const stone = standard("#e6dfd0", { rough: 0.9 });
   const roof = standard("#7a6a5a", { rough: 0.9 });
@@ -498,11 +836,11 @@ export function createChurch(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Cathédrale Sainte-Réparate : baroque, clocher vert-de-gris. */
-export function createCathedral(): THREE.Group {
+export function createCathedral(): THREE.Mesh {
   const g = new THREE.Group();
   const stone = standard("#d8c9a8", { rough: 0.9 });
   const domeMat = standard("#5f8a72", { rough: 0.7, metal: 0.2 });
@@ -541,11 +879,11 @@ export function createCathedral(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Statue sur socle (Garibaldi, Fontaine du Soleil…). */
-export function createStatue(height = 4, color = "#5a6b5a"): THREE.Group {
+export function createStatue(height = 4, color = "#5a6b5a"): THREE.Mesh {
   const g = new THREE.Group();
   const bronze = standard(color, { rough: 0.6, metal: 0.5 });
   const stone = standard("#c8c0b0", { rough: 0.9 });
@@ -571,11 +909,11 @@ export function createStatue(height = 4, color = "#5a6b5a"): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Fontaine du Soleil : vasque circulaire + statue centrale. */
-export function createSunFountain(): THREE.Group {
+export function createSunFountain(): THREE.Mesh {
   const g = new THREE.Group();
   const stone = standard("#cfc7b6", { rough: 0.85 });
   const water = new THREE.MeshStandardMaterial({
@@ -617,11 +955,11 @@ export function createSunFountain(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Tour Bellanda : tour ronde sur éperon. */
-export function createBellandaTower(): THREE.Group {
+export function createBellandaTower(): THREE.Mesh {
   const g = new THREE.Group();
   const stone = standard("#c9bda4", { rough: 0.92 });
   const roof = standard("#6a5a4a", { rough: 0.9 });
@@ -650,18 +988,18 @@ export function createBellandaTower(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Panneau #ILoveNice. */
-export function createILoveNiceSign(): THREE.Group {
+export function createILoveNiceSign(): THREE.Mesh {
   const g = new THREE.Group();
   const tex = iLoveNiceTexture();
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex ?? undefined,
+  const mat = standardMaterial({
     color: tex ? 0xffffff : new THREE.Color("#f4f1ea"),
     roughness: 0.7,
     side: THREE.DoubleSide,
+    map: tex ?? undefined,
   });
   const panel = new THREE.Mesh(new THREE.BoxGeometry(6, 3, 0.3), mat);
   panel.position.y = 2.2;
@@ -674,11 +1012,11 @@ export function createILoveNiceSign(): THREE.Group {
     leg.position.set(dx, 0.7, 0);
     g.add(leg);
   }
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Panneau de rue sur poteau. */
-export function createStreetSign(name: string): THREE.Group {
+export function createStreetSign(name: string): THREE.Mesh {
   const g = new THREE.Group();
   const tex = streetSignTexture(name);
   const pole = new THREE.Mesh(
@@ -688,23 +1026,30 @@ export function createStreetSign(name: string): THREE.Group {
   pole.position.y = 1.5;
   g.add(pole);
 
-  const plateMat = new THREE.MeshStandardMaterial({
-    map: tex ?? undefined,
+  const plateMat = standardMaterial({
     color: tex ? 0xffffff : new THREE.Color("#f2efe6"),
     roughness: 0.7,
     side: THREE.DoubleSide,
+    map: tex ?? undefined,
   });
   const plate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.06), plateMat);
   plate.position.y = 2.9;
   g.add(plate);
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Mobilier urbain                                                    */
 /* ------------------------------------------------------------------ */
 
-export function createLampPost(): THREE.Group {
+/**
+ * Lampadaire.
+ *
+ * `bulbMaterial` permet de partager un unique materiau d'ampoule entre tous
+ * les lampadaires : le moteur anime son `emissiveIntensity` la nuit pour les
+ * allumer tous d'un coup (un seul materiau a mettre a jour).
+ */
+export function createLampPost(bulbMaterial?: THREE.MeshStandardMaterial): THREE.Mesh {
   const g = new THREE.Group();
   const iron = standard("#2a2a2e", { rough: 0.5, metal: 0.7 });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 5, 8), iron);
@@ -716,15 +1061,15 @@ export function createLampPost(): THREE.Group {
   g.add(arm);
   const lantern = new THREE.Mesh(
     new THREE.SphereGeometry(0.32, 10, 8),
-    standard("#ffe9b0", { rough: 0.3, emissive: "#ffd27a", emissiveIntensity: 0 })
+    bulbMaterial ?? standard("#ffe9b0", { rough: 0.3, emissive: "#ffd27a", emissiveIntensity: 0 })
   );
   lantern.position.set(1.05, 4.9, 0);
   lantern.name = "lamp-bulb";
   g.add(lantern);
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
-export function createCafeSet(): THREE.Group {
+export function createCafeSet(): THREE.Mesh {
   const g = new THREE.Group();
   const metal = standard("#3a3a3a", { rough: 0.5, metal: 0.6 });
   const top = standard("#d8d2c4", { rough: 0.7 });
@@ -755,10 +1100,10 @@ export function createCafeSet(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
-export function createParasol(color = "#e8e0cc"): THREE.Group {
+export function createParasol(color = "#e8e0cc"): THREE.Mesh {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6),
@@ -772,11 +1117,11 @@ export function createParasol(color = "#e8e0cc"): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Étale de marché : auvent + cagettes de fleurs / primeurs. */
-export function createMarketStall(awning: string, produce: string[]): THREE.Group {
+export function createMarketStall(awning: string, produce: string[]): THREE.Mesh {
   const g = new THREE.Group();
   const wood = standard("#8a6a48", { rough: 0.9 });
   const cloth = standard(awning, { rough: 0.9 });
@@ -815,11 +1160,11 @@ export function createMarketStall(awning: string, produce: string[]): THREE.Grou
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Rame de tramway (ligne 1 / 2). */
-export function createTram(): THREE.Group {
+export function createTram(): THREE.Mesh {
   const g = new THREE.Group();
   const silver = standard("#c8ccd0", { rough: 0.35, metal: 0.6 });
   const glass = standard("#1c2a33", { rough: 0.15, metal: 0.5 });
@@ -847,15 +1192,23 @@ export function createTram(): THREE.Group {
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Nature & ambiance                                                  */
 /* ------------------------------------------------------------------ */
 
-/** Cascade du Château : rideau d'eau + particules. */
-export function createCascade(): { group: THREE.Group; update: (t: number) => void } {
+/**
+ * Cascade du Château : rideau d'eau + particules.
+ *
+ * `particleCount` permet au preset de qualite « bas » de reduire fortement le
+ * nombre de particules animees (420 -> 90), ce qui allege legerement le CPU
+ * (mise a jour d'un BufferAttribute par frame) et le fill rate.
+ */
+export function createCascade(
+  particleCount = 420
+): { group: THREE.Group; update: (t: number) => void } {
   const group = new THREE.Group();
 
   // Falaise artificielle.
@@ -869,7 +1222,7 @@ export function createCascade(): { group: THREE.Group; update: (t: number) => vo
   group.add(rock);
 
   // Rideau d'eau (plan incline, materiau translucide anime).
-  const sheetMat = new THREE.MeshStandardMaterial({
+  const sheetMat = standardMaterial({
     color: new THREE.Color("#bcd8e0"),
     transparent: true,
     opacity: 0.55,
@@ -891,7 +1244,7 @@ export function createCascade(): { group: THREE.Group; update: (t: number) => vo
   group.add(basin);
   const pool = new THREE.Mesh(
     new THREE.CylinderGeometry(5.4, 5.4, 0.1, 24),
-    new THREE.MeshStandardMaterial({
+    standardMaterial({
       color: new THREE.Color("#4a8fa0"),
       roughness: 0.08,
       metalness: 0.4,
@@ -903,7 +1256,7 @@ export function createCascade(): { group: THREE.Group; update: (t: number) => vo
   group.add(pool);
 
   // Particules d'eau.
-  const COUNT = 420;
+  const COUNT = Math.max(0, Math.round(particleCount));
   const positions = new Float32Array(COUNT * 3);
   const speeds = new Float32Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
@@ -979,7 +1332,7 @@ export function createSeagull(): { group: THREE.Group; update: (t: number, phase
 }
 
 /** Passant / PNJ simple, palette de vêtements. */
-export function createPerson(shirt: string, pants: string, skin = "#d8a882"): THREE.Group {
+export function createPerson(shirt: string, pants: string, skin = "#d8a882"): THREE.Mesh {
   const g = new THREE.Group();
   const shirtMat = standard(shirt, { rough: 0.85 });
   const pantsMat = standard(pants, { rough: 0.85 });
@@ -1009,7 +1362,7 @@ export function createPerson(shirt: string, pants: string, skin = "#d8a882"): TH
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Quai / trottoir : dalle de pierre. */
@@ -1024,7 +1377,7 @@ export function createQuaySlab(w: number, d: number, color = "#b8b0a2"): THREE.M
 }
 
 /** Escalier droit (marches empilees). */
-export function createStairs(steps: number, width: number, rise: number, run: number): THREE.Group {
+export function createStairs(steps: number, width: number, rise: number, run: number): THREE.Mesh {
   const g = new THREE.Group();
   const mat = standard("#b0a898", { rough: 0.95 });
   for (let i = 0; i < steps; i++) {
@@ -1034,11 +1387,11 @@ export function createStairs(steps: number, width: number, rise: number, run: nu
     step.castShadow = true;
     g.add(step);
   }
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Garde-corps métallique (belvédère, quais). */
-export function createRailing(length: number, color = "#2a2a2e"): THREE.Group {
+export function createRailing(length: number, color = "#2a2a2e"): THREE.Mesh {
   const g = new THREE.Group();
   const mat = standard(color, { rough: 0.5, metal: 0.7 });
   const top = new THREE.Mesh(new THREE.BoxGeometry(length, 0.06, 0.06), mat);
@@ -1053,11 +1406,11 @@ export function createRailing(length: number, color = "#2a2a2e"): THREE.Group {
     post.position.set(-length / 2 + (i / n) * length, 0.52, 0);
     g.add(post);
   }
-  return g;
+  return mergeGroupByMaterial(g);
 }
 
 /** Arcades : portique à colonnes (Place Garibaldi, Masséna). */
-export function createArcade(length: number, height: number, color: string): THREE.Group {
+export function createArcade(length: number, height: number, color: string): THREE.Mesh {
   const g = new THREE.Group();
   const mat = standard(color, { rough: 0.9 });
   const n = Math.max(2, Math.round(length / 4));
@@ -1070,5 +1423,5 @@ export function createArcade(length: number, height: number, color: string): THR
   const beam = new THREE.Mesh(new THREE.BoxGeometry(length, 0.8, 1), mat);
   beam.position.y = height + 0.4;
   g.add(beam);
-  return g;
+  return mergeGroupByMaterial(g);
 }

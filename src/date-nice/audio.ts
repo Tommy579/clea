@@ -55,6 +55,13 @@ export class AmbienceEngine {
     this.buildCrowd(ctx, master);
     this.buildWind(ctx, master);
 
+    // Bus « mouettes » : pas de source, uniquement un gain qui sert de niveau
+    // de declenchement (sans lui, scheduleGulls ne voyait jamais de couche).
+    const gullBus = ctx.createGain();
+    gullBus.gain.value = 0;
+    gullBus.connect(master);
+    this.layers.set("gulls", { gain: gullBus, target: 0 });
+
     // Fondu d'entree.
     master.gain.setTargetAtTime(this.muted ? 0 : 0.55, ctx.currentTime, 1.2);
 

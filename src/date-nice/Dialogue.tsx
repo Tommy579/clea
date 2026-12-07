@@ -147,10 +147,23 @@ export function DialoguePanel({
   onChoice: (choice: DialogueChoice) => void;
   onClose: () => void;
 }) {
-  const node = script.nodes[0];
+  /**
+   * Noeud courant. `choice.next` peut designer un autre noeud du meme script
+   * (embranchement interne) : on avance alors dans `script.nodes` au lieu de
+   * fermer le dialogue. Un `next` inconnu est resolu par le parent (beat ou
+   * POI) ; s'il ne resout rien, le parent ferme le panneau.
+   */
+  const [nodeIndex, setNodeIndex] = useState(0);
+  const node = script.nodes[nodeIndex] ?? script.nodes[0];
+
   const [typed, setTyped] = useState("");
   const [done, setDone] = useState(false);
   const timerRef = useRef<number | null>(null);
+
+  // Retour au premier noeud quand on change de script.
+  useEffect(() => {
+    setNodeIndex(0);
+  }, [script.poiId, script.title]);
 
   // Effet machine a ecrire.
   useEffect(() => {
@@ -173,7 +186,7 @@ export function DialoguePanel({
     return () => {
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
     };
-  }, [node.clea, script.poiId]);
+  }, [node.clea, nodeIndex, script.poiId]);
 
   const skip = () => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
@@ -181,6 +194,37 @@ export function DialoguePanel({
     setTyped(node.clea);
     setDone(true);
   };
+
+  /**
+   * Applique un choix : si `choice.next` pointe vers un noeud du script, on
+   * enchaine dessus ; sinon on delegue au parent (qui gere les beats, les
+   * activites et la fermeture).
+   */
+  const pick = (choice: DialogueChoice) => {
+    if (choice.next) {
+      const target = script.nodes.findIndex((n) => n.id === choice.next);
+      if (target >= 0) {
+        setNodeIndex(target);
+        return;
+      }
+    }
+    onChoice(choice);
+  };
+
+  // Raccourcis 1..9 pour les choix (les numeros sont affiches dans les boutons).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!done) return;
+      const n = Number.parseInt(e.key, 10);
+      if (!Number.isFinite(n) || n < 1 || n > node.choices.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pick(node.choices[n - 1]);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, node.choices, onChoice, nodeIndex]);
 
   return (
     <div className="dn-dialogue" role="dialog" aria-label={`Dialogue — ${script.title}`}>
@@ -209,14 +253,21 @@ export function DialoguePanel({
           <div className="dn-dialogue__choices" data-ready={done ? "true" : "false"}>
             {node.choices.map((choice, i) => (
               <button
-                key={i}
+                key={`${node.id}-${i}`}
                 type="button"
                 className="dn-choice"
+                data-branch={choice.next ? "true" : "false"}
+                data-activity={choice.activity ? "true" : "false"}
                 disabled={!done}
-                onClick={() => onChoice(choice)}
+                onClick={() => pick(choice)}
               >
                 <span className="dn-choice__index">{i + 1}</span>
                 <span>{choice.label}</span>
+                {choice.activity && (
+                  <span className="dn-choice__badge" aria-hidden="true">
+                    ✦
+                  </span>
+                )}
               </button>
             ))}
           </div>
