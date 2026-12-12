@@ -1,120 +1,281 @@
 {
-  "generatedAt": "2026-12-05T23:44:02.000Z",
-  "species": "Tulipe",
-  "style": "printanier vibrant",
-  "colorTheme": "vermillon, or, magenta & bleu azur",
-  "message": "Des tulipes éclatantes et quelques touches bleues pour ensoleiller ton week-end. ❤️",
+  "generatedAt": "2026-12-12T21:31:13.022Z",
+  "species": "Tournesol sauvage",
+  "style": "solaire",
+  "colorTheme": "jaune vif & cuivre",
+  "message": "Que ces grands soleils d'or réchauffent tendrement ton samedi, belle Cléa. 🥰",
   "flowerSpec": {
-    "petalCount": 6,
-    "layers": 2,
-    "petalLength": 0.31,
-    "petalWidth": 0.105,
-    "flareAngle": 0.56,
-    "recurve": -0.22,
-    "cupDepth": 0.036,
-    "tipPointiness": 0.62,
-    "petalShape": "rounded",
+    "petalCount": 24,
+    "layers": 3,
+    "petalLength": 0.38,
+    "petalWidth": 0.052,
+    "flareAngle": 1.28,
+    "recurve": 0.18,
+    "cupDepth": 0.022,
+    "tipPointiness": 0.95,
+    "petalShape": "tapered",
     "petalStyle": "standard",
-    "innerFlareScale": 0.72,
-    "tipRoll": -0.08,
-    "ruffleAmp": 0.008,
-    "ruffleFreq": 4,
-    "droop": 0.06,
+    "innerFlareScale": 0.88,
+    "tipRoll": 0.14,
+    "ruffleAmp": 0.012,
+    "ruffleFreq": 5,
+    "droop": 0.08,
     "stemClusterCount": 1,
     "hasCorona": false,
-    "centerType": "stamens",
-    "stamenCount": 6,
-    "diskRadius": 0.045,
-    "diskPalette": {
-      "dark": [28, 16, 22],
-      "mid": [96, 48, 36],
-      "bright": [245, 205, 65]
-    },
+    "centerType": "disk",
+    "stamenCount": 0,
+    "diskRadius": 0.12,
     "hasSpeckles": false,
     "palettes": {
       "primary": {
-        "shadow": [165, 18, 32],
-        "mid": [238, 42, 48],
-        "bright": [255, 138, 92],
-        "throat": [255, 210, 42],
-        "spot": [190, 22, 45]
+        "shadow": [
+          180,
+          110,
+          10
+        ],
+        "mid": [
+          245,
+          185,
+          15
+        ],
+        "bright": [
+          255,
+          220,
+          30
+        ],
+        "throat": [
+          120,
+          60,
+          5
+        ],
+        "spot": [
+          200,
+          130,
+          20
+        ]
       },
       "secondary": {
-        "shadow": [196, 128, 12],
-        "mid": [255, 198, 28],
-        "bright": [255, 244, 132],
-        "throat": [210, 72, 18],
-        "spot": [240, 145, 22]
+        "shadow": [
+          190,
+          85,
+          12
+        ],
+        "mid": [
+          250,
+          155,
+          20
+        ],
+        "bright": [
+          255,
+          205,
+          45
+        ],
+        "throat": [
+          130,
+          55,
+          5
+        ],
+        "spot": [
+          215,
+          105,
+          20
+        ]
       },
       "accent": {
-        "shadow": [132, 16, 98],
-        "mid": [212, 34, 146],
-        "bright": [255, 128, 205],
-        "throat": [255, 215, 95],
-        "spot": [165, 20, 115]
-      },
-      "quaternary": {
-        "shadow": [188, 52, 18],
-        "mid": [255, 102, 42],
-        "bright": [255, 186, 96],
-        "throat": [255, 225, 68],
-        "spot": [220, 68, 28]
+        "shadow": [
+          160,
+          70,
+          8
+        ],
+        "mid": [
+          225,
+          130,
+          15
+        ],
+        "bright": [
+          255,
+          190,
+          35
+        ],
+        "throat": [
+          110,
+          45,
+          5
+        ],
+        "spot": [
+          185,
+          95,
+          15
+        ]
       }
-    }
-  },
-  "companionSpec": {
-    "petalCount": 5,
-    "layers": 1,
-    "petalLength": 0.145,
-    "petalWidth": 0.046,
-    "flareAngle": 1.16,
-    "recurve": 0.12,
-    "cupDepth": 0.014,
-    "tipPointiness": 0.48,
-    "petalShape": "rounded",
-    "petalStyle": "standard",
-    "innerFlareScale": null,
-    "tipRoll": 0,
-    "ruffleAmp": 0,
-    "ruffleFreq": 4,
-    "droop": 0.12,
-    "stemClusterCount": 3,
-    "hasCorona": false,
-    "centerType": "disk",
-    "stamenCount": 5,
-    "diskRadius": 0.032,
-    "diskPalette": {
-      "dark": [110, 78, 12],
-      "mid": [242, 196, 38],
-      "bright": [255, 240, 128]
     },
-    "hasSpeckles": false,
-    "palettes": {
-      "primary": {
-        "shadow": [36, 98, 210],
-        "mid": [72, 158, 255],
-        "bright": [172, 225, 255],
-        "throat": [255, 215, 68],
-        "spot": [52, 128, 235]
-      },
-      "secondary": {
-        "shadow": [58, 115, 220],
-        "mid": [110, 182, 255],
-        "bright": [205, 238, 255],
-        "throat": [255, 220, 88],
-        "spot": [78, 148, 240]
-      }
+    "diskPalette": {
+      "dark": [
+        35,
+        18,
+        10
+      ],
+      "mid": [
+        120,
+        67,
+        29
+      ],
+      "bright": [
+        175,
+        101,
+        34
+      ]
     }
   },
   "bouquetLayout": [
-    { "az": 1.57, "tilt": 0.24, "height": 0.78, "scale": 1.16, "variant": "primary", "roll": 0.35, "faceUser": 0.95, "companion": false },
-    { "az": 0.96, "tilt": 0.46, "height": 0.94, "scale": 1.1, "variant": "secondary", "roll": 1.05, "faceUser": 0.85, "companion": false },
-    { "az": 2.18, "tilt": 0.48, "height": 0.92, "scale": 1.1, "variant": "accent", "roll": 2.15, "faceUser": 0.85, "companion": false },
-    { "az": 0.38, "tilt": 0.66, "height": 0.62, "scale": 1.04, "variant": "quaternary", "roll": 0.75, "faceUser": 0.72, "companion": false },
-    { "az": 2.78, "tilt": 0.68, "height": 0.6, "scale": 1.04, "variant": "primary", "roll": 1.85, "faceUser": 0.72, "companion": false },
-    { "az": 4.05, "tilt": 0.52, "height": 0.84, "scale": 1.06, "variant": "secondary", "roll": 2.6, "faceUser": 0.2, "companion": false },
-    { "az": 5.32, "tilt": 0.52, "height": 0.82, "scale": 1.06, "variant": "accent", "roll": 0.55, "faceUser": 0.2, "companion": false },
-    { "az": 1.25, "tilt": 0.74, "height": 0.54, "scale": 0.88, "variant": "companion", "roll": 0.9, "faceUser": 0.8, "companion": true },
-    { "az": 3.45, "tilt": 0.64, "height": 0.68, "scale": 0.88, "variant": "companion", "roll": 2.2, "faceUser": 0.35, "companion": true }
-  ]
+    {
+      "az": 0.42,
+      "tilt": 0.16,
+      "height": 0.98,
+      "scale": 1.25,
+      "variant": "primary",
+      "roll": 0.15,
+      "faceUser": 0.85,
+      "companion": false
+    },
+    {
+      "az": 2.15,
+      "tilt": 0.38,
+      "height": 0.82,
+      "scale": 1.05,
+      "variant": "secondary",
+      "roll": 1.22,
+      "faceUser": 0.75,
+      "companion": false
+    },
+    {
+      "az": 3.98,
+      "tilt": 0.42,
+      "height": 0.78,
+      "scale": 1.1,
+      "variant": "primary",
+      "roll": 2.45,
+      "faceUser": 0.7,
+      "companion": false
+    },
+    {
+      "az": 5.45,
+      "tilt": 0.32,
+      "height": 0.88,
+      "scale": 0.98,
+      "variant": "accent",
+      "roll": 4.1,
+      "faceUser": 0.8,
+      "companion": false
+    },
+    {
+      "az": 1.25,
+      "tilt": 0.65,
+      "height": 0.52,
+      "scale": 0.75,
+      "variant": "companion",
+      "roll": 0.85,
+      "faceUser": 0.55,
+      "companion": true
+    },
+    {
+      "az": 3.1,
+      "tilt": 0.72,
+      "height": 0.48,
+      "scale": 0.7,
+      "variant": "companion",
+      "roll": 2.1,
+      "faceUser": 0.6,
+      "companion": true
+    },
+    {
+      "az": 4.85,
+      "tilt": 0.68,
+      "height": 0.54,
+      "scale": 0.72,
+      "variant": "companion",
+      "roll": 3.75,
+      "faceUser": 0.5,
+      "companion": true
+    }
+  ],
+  "companionSpec": {
+    "petalCount": 5,
+    "layers": 1,
+    "petalLength": 0.14,
+    "petalWidth": 0.045,
+    "flareAngle": 1.1,
+    "recurve": -0.15,
+    "cupDepth": 0.015,
+    "tipPointiness": 0.5,
+    "petalShape": "rounded",
+    "petalStyle": "standard",
+    "innerFlareScale": 0.9,
+    "tipRoll": 0.05,
+    "ruffleAmp": 0.005,
+    "ruffleFreq": 3,
+    "droop": 0.05,
+    "stemClusterCount": 3,
+    "hasCorona": false,
+    "centerType": "stamens",
+    "stamenCount": 6,
+    "diskRadius": 0.035,
+    "hasSpeckles": false,
+    "palettes": {
+      "primary": {
+        "shadow": [
+          140,
+          50,
+          10
+        ],
+        "mid": [
+          205,
+          90,
+          20
+        ],
+        "bright": [
+          245,
+          140,
+          30
+        ],
+        "throat": [
+          110,
+          39,
+          6
+        ],
+        "spot": [
+          160,
+          65,
+          15
+        ]
+      },
+      "secondary": {
+        "shadow": [
+          120,
+          40,
+          8
+        ],
+        "mid": [
+          185,
+          75,
+          18
+        ],
+        "bright": [
+          230,
+          120,
+          25
+        ],
+        "throat": [
+          110,
+          37,
+          6
+        ],
+        "spot": [
+          140,
+          55,
+          12
+        ]
+      }
+    }
+  }
 }
