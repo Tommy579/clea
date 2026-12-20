@@ -11,6 +11,8 @@ on:
         type: string
         default: ""
   workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *" # daily: re-render the widget image (the bouquet wilts over the week)
 
 permissions:
   contents: read
@@ -33,6 +35,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Render bouquet image for the iPhone widget
+        run: |
+          npm install --no-save --no-package-lock @napi-rs/canvas
+          node scripts/render-bouquet-png.mjs
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
