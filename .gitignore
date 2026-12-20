@@ -4,5 +4,5 @@ dist/
 *.local
 
 # generated at deploy for the iPhone widget
-public/flowers/bouquet.png
+public/flowers/bouquet*.png
 public/flowers/bouquet.json
