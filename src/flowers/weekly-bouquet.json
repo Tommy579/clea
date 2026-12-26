@@ -1,281 +1,281 @@
 {
-  "generatedAt": "2026-12-20T21:13:37.430Z",
-  "species": "Iris de Sibérie",
-  "style": "sculptural",
-  "colorTheme": "indigo vibrant & or céleste",
-  "message": "Une caresse d'indigo sauvage pour faire danser ton samedi tout en poésie. 🥰",
+  "generatedAt": "2026-12-26T12:24:37.584Z",
+  "species": "Pavot d'Orient",
+  "style": "nocturne",
+  "colorTheme": "pourpre mystique & ambre incandescent",
+  "message": "Pour réchauffer ta fin de semaine, ce rouge intense cueilli juste pour toi. ❤️",
   "flowerSpec": {
-    "petalCount": 6,
-    "layers": 2,
-    "petalLength": 0.36,
-    "petalWidth": 0.088,
-    "flareAngle": 0.92,
-    "recurve": 0.32,
-    "cupDepth": 0.035,
-    "tipPointiness": 0.68,
+    "petalCount": 10,
+    "layers": 3,
+    "petalLength": 0.34,
+    "petalWidth": 0.13,
+    "flareAngle": 0.95,
+    "recurve": 0.22,
+    "cupDepth": 0.042,
+    "tipPointiness": 0.4,
     "petalShape": "fan",
-    "petalStyle": "iris",
-    "innerFlareScale": 0.58,
-    "tipRoll": 0.22,
-    "ruffleAmp": 0,
-    "ruffleFreq": 5,
-    "droop": 0,
+    "petalStyle": "standard",
+    "innerFlareScale": 0.82,
+    "tipRoll": 0.14,
+    "ruffleAmp": 0.024,
+    "ruffleFreq": 6.4,
+    "droop": 0.12,
     "stemClusterCount": 1,
     "hasCorona": false,
-    "centerType": "stamens",
-    "stamenCount": 6,
-    "diskRadius": 0.045,
-    "hasSpeckles": true,
+    "centerType": "disk",
+    "stamenCount": 11,
+    "diskRadius": 0.075,
+    "hasSpeckles": false,
     "palettes": {
       "primary": {
         "shadow": [
-          24,
-          31,
-          105
+          105,
+          8,
+          29
         ],
         "mid": [
-          38,
-          62,
-          215
+          205,
+          18,
+          52
         ],
         "bright": [
-          85,
-          135,
-          255
+          250,
+          55,
+          75
         ],
         "throat": [
-          255,
-          200,
-          25
+          110,
+          30,
+          60
         ],
         "spot": [
           255,
-          235,
-          110
+          170,
+          45
         ]
       },
       "secondary": {
         "shadow": [
-          43,
-          22,
-          105
+          115,
+          18,
+          12
         ],
         "mid": [
-          72,
-          42,
-          198
+          230,
+          55,
+          22
         ],
         "bright": [
-          138,
-          98,
-          255
+          255,
+          120,
+          35
         ],
         "throat": [
-          245,
-          185,
-          15
+          110,
+          35,
+          35
         ],
         "spot": [
           255,
-          240,
-          160
+          205,
+          65
         ]
       },
       "accent": {
         "shadow": [
-          105,
-          79,
-          32
+          76,
+          14,
+          105
         ],
         "mid": [
-          220,
-          165,
-          20
+          135,
+          26,
+          165
         ],
         "bright": [
-          255,
-          225,
-          65
+          195,
+          65,
+          230
         ],
         "throat": [
-          255,
-          140,
-          0
+          68,
+          21,
+          110
         ],
         "spot": [
           255,
-          255,
-          210
+          185,
+          110
         ]
       }
+    },
+    "diskPalette": {
+      "dark": [
+        16,
+        10,
+        18
+      ],
+      "mid": [
+        120,
+        74,
+        109
+      ],
+      "bright": [
+        175,
+        125,
+        157
+      ]
     }
   },
   "bouquetLayout": [
     {
       "az": 0.2,
       "tilt": 0.18,
-      "height": 0.96,
-      "scale": 1.12,
+      "height": 0.98,
+      "scale": 1.25,
       "variant": "primary",
       "roll": 0.4,
-      "faceUser": 0.9,
-      "companion": false
-    },
-    {
-      "az": 1.35,
-      "tilt": 0.38,
-      "height": 0.82,
-      "scale": 1,
-      "variant": "secondary",
-      "roll": 1.1,
-      "faceUser": 0.82,
-      "companion": false
-    },
-    {
-      "az": 2.6,
-      "tilt": 0.46,
-      "height": 0.74,
-      "scale": 0.92,
-      "variant": "primary",
-      "roll": 2.2,
-      "faceUser": 0.75,
-      "companion": false
-    },
-    {
-      "az": 3.8,
-      "tilt": 0.32,
-      "height": 0.88,
-      "scale": 1.05,
-      "variant": "accent",
-      "roll": 3.7,
       "faceUser": 0.85,
       "companion": false
     },
     {
-      "az": 4.95,
-      "tilt": 0.42,
-      "height": 0.78,
-      "scale": 0.88,
+      "az": 1.85,
+      "tilt": 0.35,
+      "height": 0.82,
+      "scale": 1.05,
       "variant": "secondary",
-      "roll": 4.9,
-      "faceUser": 0.78,
+      "roll": 1.2,
+      "faceUser": 0.7,
       "companion": false
     },
     {
-      "az": 0.85,
-      "tilt": 0.62,
-      "height": 0.58,
-      "scale": 0.72,
-      "variant": "companion",
-      "roll": 0.8,
+      "az": 3.45,
+      "tilt": 0.42,
+      "height": 0.78,
+      "scale": 1.1,
+      "variant": "primary",
+      "roll": 2.6,
       "faceUser": 0.65,
+      "companion": false
+    },
+    {
+      "az": 4.9,
+      "tilt": 0.38,
+      "height": 0.85,
+      "scale": 0.95,
+      "variant": "accent",
+      "roll": 4.1,
+      "faceUser": 0.75,
+      "companion": false
+    },
+    {
+      "az": 1.1,
+      "tilt": 0.68,
+      "height": 0.52,
+      "scale": 0.8,
+      "variant": "secondary",
+      "roll": 0.8,
+      "faceUser": 0.6,
+      "companion": false
+    },
+    {
+      "az": 2.75,
+      "tilt": 0.74,
+      "height": 0.48,
+      "scale": 0.75,
+      "variant": "companion",
+      "roll": 3.2,
+      "faceUser": 0.5,
       "companion": true
     },
     {
-      "az": 3.15,
-      "tilt": 0.58,
-      "height": 0.62,
-      "scale": 0.68,
+      "az": 5.7,
+      "tilt": 0.62,
+      "height": 0.55,
+      "scale": 0.7,
       "variant": "companion",
-      "roll": 2.9,
-      "faceUser": 0.7,
+      "roll": 5.1,
+      "faceUser": 0.55,
       "companion": true
     }
   ],
   "companionSpec": {
     "petalCount": 5,
     "layers": 1,
-    "petalLength": 0.16,
-    "petalWidth": 0.048,
-    "flareAngle": 0.75,
-    "recurve": -0.08,
+    "petalLength": 0.15,
+    "petalWidth": 0.052,
+    "flareAngle": 0.78,
+    "recurve": 0.12,
     "cupDepth": 0.018,
-    "tipPointiness": 0.52,
+    "tipPointiness": 0.58,
     "petalShape": "rounded",
     "petalStyle": "standard",
-    "innerFlareScale": null,
-    "tipRoll": 0,
-    "ruffleAmp": 0,
-    "ruffleFreq": 5,
-    "droop": 0,
-    "stemClusterCount": 1,
+    "innerFlareScale": 0.9,
+    "tipRoll": 0.05,
+    "ruffleAmp": 0.008,
+    "ruffleFreq": 3.5,
+    "droop": 0.08,
+    "stemClusterCount": 3,
     "hasCorona": false,
-    "centerType": "disk",
-    "stamenCount": 5,
-    "diskRadius": 0.038,
+    "centerType": "stamens",
+    "stamenCount": 6,
+    "diskRadius": 0.03,
     "hasSpeckles": false,
     "palettes": {
       "primary": {
         "shadow": [
-          23,
-          47,
-          105
+          110,
+          65,
+          15
         ],
         "mid": [
-          55,
-          115,
-          235
+          240,
+          170,
+          30
         ],
         "bright": [
-          135,
-          185,
-          255
+          255,
+          225,
+          85
         ],
         "throat": [
-          255,
-          230,
-          80
+          110,
+          61,
+          12
         ],
         "spot": [
           255,
-          255,
-          255
+          245,
+          160
         ]
       },
       "secondary": {
         "shadow": [
-          20,
-          46,
-          105
+          105,
+          50,
+          20
         ],
         "mid": [
-          45,
-          95,
-          215
+          220,
+          120,
+          35
         ],
         "bright": [
-          110,
-          165,
-          250
+          255,
+          185,
+          70
         ],
         "throat": [
-          255,
-          220,
-          60
+          110,
+          50,
+          17
         ],
         "spot": [
           255,
-          255,
-          255
+          230,
+          140
         ]
       }
-    },
-    "diskPalette": {
-      "dark": [
-        80,
-        55,
-        10
-      ],
-      "mid": [
-        240,
-        195,
-        30
-      ],
-      "bright": [
-        255,
-        240,
-        110
-      ]
     }
   }
 }
